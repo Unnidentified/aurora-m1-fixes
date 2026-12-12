@@ -1,0 +1,32 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Compile nocapsosd shim
+        run: |
+          gcc -shared -fPIC -O2 -Wall -Wextra -Werror \
+            budgie/nocapsosd/nocapsosd.c -o /tmp/nocapsosd.so
+
+      - name: Check shell scripts
+        run: |
+          bash -n budgie/nocapsosd/install.sh patches/labwc/rollback.sh scripts/apply-gsettings.sh
+          shellcheck budgie/nocapsosd/install.sh patches/labwc/rollback.sh scripts/apply-gsettings.sh
+
+      - name: Check Python watcher syntax
+        run: |
+          python3 -m py_compile patches/labwc/aurora-swipe-binds
+
+      - name: Validate TOML config and patch files
+        run: |
+          python3 -c "import tomllib; tomllib.load(open('budgie/config/display-config-shim.toml', 'rb'))"
+          git apply --stat patches/budgie-desktop/*.patch patches/labwc/pr3227-rebased-onto-0.20.3.patch

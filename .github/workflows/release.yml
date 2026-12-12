@@ -1,0 +1,33 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build release bundle
+        run: |
+          mkdir -p dist/aurora-m1-fixes/bin
+          gcc -shared -fPIC -O2 -Wall -Wextra -Werror \
+            budgie/nocapsosd/nocapsosd.c -o dist/aurora-m1-fixes/bin/nocapsosd.so
+          cp -r budgie docs gdm patches scripts README.md LICENSE ATTRIBUTIONS.md \
+            dist/aurora-m1-fixes/
+          tar -C dist -czf "aurora-m1-fixes-${GITHUB_REF_NAME}.tar.gz" aurora-m1-fixes
+          sha256sum "aurora-m1-fixes-${GITHUB_REF_NAME}.tar.gz" > SHA256SUMS.txt
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            aurora-m1-fixes-${{ github.ref_name }}.tar.gz
+            SHA256SUMS.txt

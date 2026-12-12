@@ -1,0 +1,24 @@
+changelog:
+  exclude:
+    labels:
+      - ignore-for-release
+  categories:
+    - title: Patches & Compositor
+      labels:
+        - patch
+        - budgie
+        - labwc
+    - title: Desktop & Scripts
+      labels:
+        - config
+        - scripts
+    - title: Documentation
+      labels:
+        - documentation
+    - title: CI & Maintenance
+      labels:
+        - ci
+        - maintenance
+    - title: Other Changes
+      labels:
+        - "*"
