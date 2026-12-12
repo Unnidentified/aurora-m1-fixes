@@ -1,0 +1,29 @@
+From 5e2d00c8af90c0449ce83891e24d1169f8ddc1e1 Mon Sep 17 00:00:00 2001
+From: Unnidentified <107312024+Unnidentified@users.noreply.github.com>
+Date: Sat, 12 Dec 2026 13:49:32 +0100
+Subject: [PATCH 2/2] icon-tasklist: reload icons when the icon theme changes
+
+The applet only refreshed its icons when its own settings changed, so a desktop icon theme change (for example applying a style preset in Budgie Desktop Settings) left tasklist icons rendered in the previous theme until some applet setting happened to be toggled. Connect to GtkSettings notify::gtk-icon-theme-name and refresh all buttons when it changes.
+---
+ src/panel/applets/icon-tasklist/IconTasklistApplet.vala | 5 +++++
+ 1 file changed, 5 insertions(+)
+
+diff --git a/src/panel/applets/icon-tasklist/IconTasklistApplet.vala b/src/panel/applets/icon-tasklist/IconTasklistApplet.vala
+index 3e0cf2e5..d93b5b93 100644
+--- a/src/panel/applets/icon-tasklist/IconTasklistApplet.vala
++++ b/src/panel/applets/icon-tasklist/IconTasklistApplet.vala
+@@ -103,6 +103,11 @@ public class IconTasklistApplet : Budgie.Applet {
+ 		/* Now hook up settings */
+ 		this.settings.changed.connect(this.on_settings_changed);
+ 
++		/* Reload icons when the desktop icon theme changes */
++		Gtk.Settings.get_default().notify["gtk-icon-theme-name"].connect(() => {
++			this.update_buttons();
++		});
++
+ 		Idle.add(() => {
+ 			this.rebuild_items();
+ 			return false;
+-- 
+2.56.1
+

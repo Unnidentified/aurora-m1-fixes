@@ -1,0 +1,56 @@
+From 4e304818cb0b7cb7b0c8573ef936a99e6123f79b Mon Sep 17 00:00:00 2001
+From: Unnidentified <107312024+Unnidentified@users.noreply.github.com>
+Date: Sat, 12 Dec 2026 00:50:58 +0100
+Subject: [PATCH 1/2] icon-tasklist: draw icons directly to avoid HiDPI upscale
+ blur
+
+The Icon widget renders itself into an intermediate cairo surface created with a scale factor of 1, then paints that surface onto the target. On scaled displays (scale factor >= 2) this upscales the whole icon buffer with bilinear filtering, making tasklist icons blurry while icons elsewhere in the panel (e.g. the main menu) remain crisp. At scale 1 the bug is invisible.
+
+Remove the intermediate buffer and apply the bounce/attention offset with a context translation instead, drawing directly onto the target surface at its real scale factor.
+
+Tested on Fedora 45 (aarch64) with Budgie 10.10.4 on labwc at 200% scaling: taskbar icons now render pixel-sharp, matching the main menu. Scale 1 behaviour is unchanged and bounce/attention animations are unaffected.
+---
+ .../applets/icon-tasklist/widgets/Icon.vala     | 17 +++++------------
+ 1 file changed, 5 insertions(+), 12 deletions(-)
+
+diff --git a/src/panel/applets/icon-tasklist/widgets/Icon.vala b/src/panel/applets/icon-tasklist/widgets/Icon.vala
+index 03171bd9..65937b7f 100644
+--- a/src/panel/applets/icon-tasklist/widgets/Icon.vala
++++ b/src/panel/applets/icon-tasklist/widgets/Icon.vala
+@@ -206,19 +206,10 @@ public class Icon : Gtk.Image {
+ 		if (window == null) {
+ 			return Gdk.EVENT_STOP;
+ 		}
+-		/* Create a compatible buffer */
+-		var buffer = window.create_similar_image_surface(Cairo.Format.ARGB32,
+-														 alloc.width,
+-														 alloc.height,
+-														 1);
+-		var cr2 = new Cairo.Context(buffer);
+-		base.draw(cr2);
+-
+-		/* Always start from 0 because the surface is correctly aligned */
++		/* Offset the drawing */
+ 		int x = 0;
+ 		int y = 0;
+ 
+-		/* Offset the drawing */
+ 		if (this.panel_position == Budgie.PanelPosition.LEFT) {
+ 			x += (int)bounce_amount;
+ 			y += (int)attention_amount;
+@@ -234,8 +225,10 @@ public class Icon : Gtk.Image {
+ 		}
+ 
+ 		/* Render with our own offsets now */
+-		cr.set_source_surface(buffer, x, y);
+-		cr.paint();
++		cr.save();
++		cr.translate(x, y);
++		base.draw(cr);
++		cr.restore();
+ 
+ 		return true;
+ 	}
+-- 
+2.56.1
+

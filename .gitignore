@@ -1,0 +1,29 @@
+# Secrets & environment
+.env
+.env.*
+*.key
+*.pem
+
+# Build artifacts & compiled objects
+build/
+dist/
+*.o
+*.so
+*.a
+*.dylib
+
+# OS & editor junk
+.DS_Store
+Thumbs.db
+*~
+*.swp
+*.swo
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+
+# Node / Gradle (standard)
+node_modules/
+.gradle/

@@ -1,0 +1,21 @@
+[org/gnome/desktop/interface]
+gtk-theme='Pocillo-dark'
+color-scheme='prefer-dark'
+icon-theme='Gruvbox-Mono'
+cursor-theme='macOS'
+font-name='Adwaita Sans 11'
+
+[org/gnome/desktop/background]
+picture-uri='file:///usr/share/backgrounds/aurora/default.jpg'
+picture-uri-dark='file:///usr/share/backgrounds/aurora/default.jpg'
+picture-options='zoom'
+color-shading-type='solid'
+primary-color='#8B6571'
+secondary-color='#A4818C'
+
+[org/gnome/desktop/screensaver]
+picture-uri='file:///usr/share/backgrounds/aurora/default.jpg'
+picture-options='zoom'
+color-shading-type='solid'
+primary-color='#8B6571'
+secondary-color='#A4818C'
