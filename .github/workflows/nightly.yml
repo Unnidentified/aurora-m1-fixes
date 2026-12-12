@@ -1,0 +1,37 @@
+name: Nightly
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  nightly:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build nightly bundle
+        run: |
+          mkdir -p dist/aurora-m1-fixes/bin
+          gcc -shared -fPIC -O2 -Wall -Wextra -Werror \
+            budgie/nocapsosd/nocapsosd.c -o dist/aurora-m1-fixes/bin/nocapsosd.so
+          cp -r budgie docs gdm patches scripts README.md LICENSE ATTRIBUTIONS.md \
+            dist/aurora-m1-fixes/
+          tar -C dist -czf aurora-m1-fixes-nightly.tar.gz aurora-m1-fixes
+          sha256sum aurora-m1-fixes-nightly.tar.gz > SHA256SUMS.txt
+
+      - name: Update rolling nightly pre-release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: nightly
+          name: Nightly Build
+          body: "Rolling pre-release built from the latest `main` commit (`${{ github.sha }}`)."
+          prerelease: true
+          make_latest: false
+          files: |
+            aurora-m1-fixes-nightly.tar.gz
+            SHA256SUMS.txt
