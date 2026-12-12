@@ -18,6 +18,10 @@ Thumbs.db
 *~
 *.swp
 *.swo
+*.tmp
+*.bak
+*.orig
+*.rej
 
 # Python
 __pycache__/
