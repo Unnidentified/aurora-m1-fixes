@@ -1,0 +1,11 @@
+[Unit]
+Description=Keep Super+Shift+3/4 on Linshot (strip grim binds from labwc rc.xml)
+After=graphical-session.target
+
+[Service]
+ExecStart=%h/.local/bin/aurora-screenshot-binds.py
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=default.target

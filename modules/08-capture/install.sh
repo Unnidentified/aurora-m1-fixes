@@ -13,6 +13,9 @@ if [ ! -f "$payload/linshot" ]; then
 fi
 
 mkdir -p "$HOME/.local/bin" "$HOME/.local/share/applications"
+# A running Linshot picker holds the binary (ETXTBSY on overwrite).
+pkill -x linshot || true
+sleep 1
 cp "$payload/linshot" "$HOME/.local/bin/linshot"
 chmod +x "$HOME/.local/bin/linshot"
 cp "$payload/io.github.linshot.Linshot.desktop" \
@@ -51,4 +54,14 @@ ensure("custom1", "Linshot full screenshot", "<Super><Shift>3",
 mk.set_strv("custom-keybindings", paths)
 PYEOF
 
+cp "$(dirname "${BASH_SOURCE[0]}")/aurora-screenshot-binds.py" \
+  "$HOME/.local/bin/aurora-screenshot-binds.py"
+chmod +x "$HOME/.local/bin/aurora-screenshot-binds.py"
+mkdir -p "$HOME/.config/systemd/user"
+cp "$(dirname "${BASH_SOURCE[0]}")/aurora-screenshot-binds.service" \
+  "$HOME/.config/systemd/user/aurora-screenshot-binds.service"
+systemctl --user daemon-reload
+systemctl --user enable --now aurora-screenshot-binds.service
+
 echo "Linshot installed. Super+Shift+4 region, Super+Shift+3 full."
+echo "Screenshot bind watcher installed (strips old grim binds that shadow Linshot)."
