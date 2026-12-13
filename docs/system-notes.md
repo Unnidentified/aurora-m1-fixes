@@ -15,6 +15,9 @@ These system-level configurations complement the patches and dotfiles in this re
 ## Screenshots
 - **Flameshot (Flatpak):** Bound to `Super+Shift+3` (full screen) and `Super+Shift+4` (region) via Budgie's bridged custom keybindings, saving to `~/Pictures/Screenshots`.
 
+## Displays Panel (`wdisplays`)
+- Budgie Control Center has no native display panel on Wayland/labwc (it uses the Mutter DisplayConfig interface, which labwc does not provide; `gnome-control-center` also refuses to run outside GNOME/Unity). Run `scripts/install-display-panel.sh` for a user-local wdisplays install plus a Displays menu entry; wdisplays uses `wlr-output-management`, which labwc supports. A system install (`sudo dnf install wdisplays`) also satisfies the desktop file path Budgie Control Center's introduction page looks for.
+
 ## Touchpad Curves (`maccurves`)
 - macOS-like pointer acceleration and momentum scrolling are handled separately by [NayamAmarshe/maccurves](https://github.com/NayamAmarshe/maccurves), which patches `libinput`.
 
