@@ -5,7 +5,7 @@
 
 Everything needed to rebuild this exact setup from zero: **Aurora Fedora Remix 45, Budgie 10.10.4 on labwc, 14 inch MacBook Pro M1 Pro (`J314s`)**.
 
-The repo holds the steps. The backup zip holds the files those steps need. Folder names match 1 to 1: every folder in `modules/` here has the same name in the zip. A fresh agent with only this repo link and the downloaded backup folder can rebuild the machine by following [GUIDE-INSTALL.md](GUIDE-INSTALL.md).
+The repo holds the steps, scripts, and custom source code. The backup zip holds the machine-specific payloads those steps need. Folder names match 1 to 1: every folder in `modules/` here has the same name in the zip. A fresh agent with only this repo link and the downloaded backup folder can rebuild the machine by following [GUIDE-INSTALL.md](GUIDE-INSTALL.md).
 
 ## Modules
 
@@ -14,15 +14,15 @@ Each module is independent. Install all, or skip any. If a module needs another,
 | Module | What it does | Needs |
 | --- | --- | --- |
 | `00-base-install` | Exact Aurora installer path (GNOME base, then Budgie) | Nothing |
-| `01-core-session` | Budgie on labwc, icon patches, custom labwc swipes, display mode, all settings | 00 |
-| `02-appearance` | Dark theme, Gruvbox icons synced to menu art, cursor, wallpaper, GDM look | 00 |
+| `01-core-session` | Budgie on labwc, icon patches, custom labwc swipes, notch margin, display mode, settings | 00 |
+| `02-appearance` | Dark theme, Gruvbox icons synced to menu art, cursors, wallpaper, GDM look | 00 |
 | `03-keyboard` | British Apple layout, repeat speed, no Caps popup, Cmd+V paste | 01 |
 | `04-touchpad` | macOS-feel trackpad (maccurves libinput), scroll scale 0.25 | 00 |
-| `05-display-power` | Brightness reaches true off, tuned-ppd power, 80% battery cap | 01 |
+| `05-display-power` | Brightness reaches true off, Aurora Displays & colour daemon, tuned-ppd, 80% battery cap | 01 |
 | `06-lock-sleep` | dbus-send so swayidle lock hooks exist | 01 |
-| `07-osd-daemon` | Patched daemon, volume/brightness toasts off, auto-restart service | 01, then 03 nocapsosd first |
-| `08-capture` | Linshot screenshots on Super+Shift+3/4 | 01 |
-| `09-apps` | Brave profile + DRM, Flatpaks, LocalSend ports | 00 |
+| `07-osd-daemon` | Patched daemon, volume/brightness toasts off, auto-restart service | 01 (optional 03 nocapsosd first) |
+| `08-capture` | Linshot screenshots and icons on Super+Shift+3/4 | 01 |
+| `09-apps` | Brave nightly repo + profile + DRM, Flatpaks, LocalSend ports | 00 |
 | `10-audio` | Speaker protection tuning for this Mac | 00 |
 
 Full module contents and backup exclusions: [BACKUP-MANIFEST.md](BACKUP-MANIFEST.md). How the pieces talk to each other: [ARCHITECTURE.md](ARCHITECTURE.md).

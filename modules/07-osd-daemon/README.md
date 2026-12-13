@@ -1,6 +1,6 @@
 # 07 OSD Daemon
 
-Patched budgie-daemon with the volume/brightness toasts turned off, run as a restarting service.
+Patched `budgie-daemon` with the volume/brightness toasts turned off, run as a restarting service.
 
 ## Install
 
@@ -8,13 +8,15 @@ Patched budgie-daemon with the volume/brightness toasts turned off, run as a res
 bash modules/07-osd-daemon/install.sh
 ```
 
-The script builds the patched daemon from the fork branch (patch 0004, upstream PR BuddiesOfBudgie/budgie-desktop#1061), installs the binary, schema, libgvc, and a user service with `Restart=always`. It also sets `show-osd=false` and hides the session autostart entry so only the service runs the daemon. The service launches through a small wrapper that discovers the Wayland socket and the logind session id first: without a session id the daemon's BrightnessManager stays dead and idle dimming silently does nothing.
+The script installs `budgie-daemon`, `libgvc.so`, and `org.buddiesofbudgie.budgie-daemon.gschema.xml` from `$BACKUP_DIR/07-osd-daemon/` when present (falling back to building patch `0004`, upstream PR `BuddiesOfBudgie/budgie-desktop#1061`, from the fork branch if missing). It installs `aurora-budgie-daemon-launch.sh` and `aurora-budgie-daemon.service` (`Restart=always`), sets `show-osd=false`, and writes `Hidden=true` to `~/.local/share/applications/org.buddiesofbudgie.BudgieDaemon.desktop` so session autostart does not launch a duplicate copy.
 
-Order rule: run module 03 nocapsosd first. Both modules write the BudgieDaemon desktop entry. This module's version wins (it keeps the nocapsosd preload). Never launch this daemon by hand with setsid/nohup: a manual launch inherits the launcher's cgroup and dies when that cgroup is cleaned up, taking swayidle and wallpaper redraw with it. The service survives that by design.
+The launcher discovers `WAYLAND_DISPLAY` and `XDG_SESSION_ID` at start (without a session id, `BrightnessManager` fails to connect to logind and idle dimming silently does nothing) and conditionally applies `~/.local/lib/nocapsosd.so` if module 03 `nocapsosd` is installed.
+
+Never launch this daemon by hand with `setsid`/`nohup`: a manual launch inherits the launcher's cgroup and dies when that cgroup is cleaned up, taking `swayidle` and wallpaper redraw with it.
 
 ## Depends on
 
-- Module 01 (session). Module 03 nocapsosd first (see order rule above).
+- Module 01 (session). Module 03 `nocapsosd` is optional and independent; running 03 before 07 is recommended.
 
 ## Turn off
 
@@ -26,5 +28,5 @@ systemctl --user disable --now aurora-budgie-daemon.service   # full rollback, s
 ## Check
 
 - Change volume or brightness: no popup appears.
-- `systemctl --user status aurora-budgie-daemon` shows active, and `pgrep swayidle` shows swayidle as its child.
+- `systemctl --user status aurora-budgie-daemon` shows active, and `pgrep -a swayidle` shows `swayidle` as its child.
 - Kill the daemon (`kill -9`): it restarts by itself within seconds, wallpaper stays.

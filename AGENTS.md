@@ -29,11 +29,17 @@ Run these checks locally before committing changes:
 - **Python syntax:**
   ```sh
   find modules -name '*.py' -exec python3 -m py_compile {} +
-  python3 -m py_compile modules/01-core-session/labwc/aurora-swipe-binds
+  python3 -m py_compile \
+    modules/01-core-session/labwc/aurora-swipe-binds \
+    modules/01-core-session/labwc/aurora-notch-margin \
+    modules/05-display-power/displaycolor/aurora-displays \
+    modules/05-display-power/displaycolor/aurora-color-daemon \
+    modules/05-display-power/displaycolor/aurora-color-reset
   ```
-- **Compile C shims:**
+- **Compile C shims and helpers:**
   ```sh
   gcc -shared -fPIC -O2 -Wall -Wextra -Werror modules/03-keyboard/nocapsosd/nocapsosd.c -o /tmp/nocapsosd.so
+  gcc -O2 -Wall -Wextra -Werror $(pkg-config --cflags libdrm) modules/05-display-power/displaycolor/aurora-ctm-helper.c $(pkg-config --libs libdrm) -lm -o /tmp/aurora-ctm-helper
   ```
 - **Patch sanity check:**
   ```sh
@@ -41,7 +47,7 @@ Run these checks locally before committing changes:
   ```
 - **Config validation:**
   ```sh
-  python3 -c "import tomllib; tomllib.load(open('modules/01-core-session/files/display-config-shim.toml', 'rb'))"
+  python3 -c "import tomllib, xml.etree.ElementTree as ET; tomllib.load(open('modules/01-core-session/files/display-config-shim.toml', 'rb')); ET.parse('modules/05-display-power/displaycolor/org.aurora.display.gschema.xml')"
   ```
 
 Hardware verification beats unit checks on this repo: after any module change that touches the live system, prove it on the machine (screenshot, journal line, or service state) and paste the evidence into the PR.
