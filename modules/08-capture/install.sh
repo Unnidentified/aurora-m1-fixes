@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Install Linshot from the backup zip and bind Super+Shift+3/4 to it.
+# Install Linshot and its icons from the backup zip and bind Super+Shift+3/4.
 # BACKUP_DIR points at the extracted backup folder (default below).
 set -euo pipefail
 
@@ -18,8 +18,18 @@ pkill -x linshot || true
 sleep 1
 cp "$payload/linshot" "$HOME/.local/bin/linshot"
 chmod +x "$HOME/.local/bin/linshot"
-cp "$payload/io.github.linshot.Linshot.desktop" \
-  "$HOME/.local/share/applications/io.github.linshot.Linshot.desktop"
+
+sed "s|/home/gefaaass/|$HOME/|g" "$payload/io.github.linshot.Linshot.desktop" \
+  > "$HOME/.local/share/applications/io.github.linshot.Linshot.desktop"
+
+if [ -d "$payload/icons" ]; then
+  icon_dest="$HOME/.local/share/icons/hicolor/scalable/apps"
+  mkdir -p "$icon_dest"
+  cp "$payload/icons/"*.svg "$icon_dest/"
+  if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+    gtk-update-icon-cache -f "$HOME/.local/share/icons/hicolor" 2>/dev/null || true
+  fi
+fi
 
 # Binds via Gio with full paths (short names crash the bridge sync).
 # Existing binds are preserved; only the two Linshot slots are set.

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Module 02: appearance fragment, icon theme sync, wallpaper, GDM look.
-# BACKUP_DIR points at the extracted backup folder.
+# Module 02: appearance fragment, icon theme sync, cursors, wallpaper, GDM look.
+# Needs sudo for GDM dconf database update. BACKUP_DIR points at the
+# extracted backup folder.
 set -euo pipefail
 
 BACKUP_DIR="${BACKUP_DIR:-$HOME/Backups/aurora-setup-2026-12-13}"
@@ -25,12 +26,18 @@ if [ -d "$cursor_src" ]; then
   rsync -a "$cursor_src/" "$HOME/.local/share/icons/macOS/"
 fi
 
+cursor_white_src="$BACKUP_DIR/02-appearance/macOS-White"
+if [ -d "$cursor_white_src" ]; then
+  mkdir -p "$HOME/.local/share/icons/macOS-White"
+  rsync -a "$cursor_white_src/" "$HOME/.local/share/icons/macOS-White/"
+fi
+
 if [ -f "$BACKUP_DIR/02-appearance/background" ]; then
   cp "$BACKUP_DIR/02-appearance/background" "$HOME/.config/background"
 fi
 
 if [ -f "$BACKUP_DIR/02-appearance/gtk3-settings.ini" ]; then
-  mkdir -p "$HOME/.config/gtk-3.0" "$HOME/.config/gtk-4.0"
+  mkdir -p "$HOME/.config/gtk-3.0"
   cp "$BACKUP_DIR/02-appearance/gtk3-settings.ini" "$HOME/.config/gtk-3.0/settings.ini"
 fi
 if [ -f "$BACKUP_DIR/02-appearance/gtk4-settings.ini" ]; then
@@ -38,6 +45,12 @@ if [ -f "$BACKUP_DIR/02-appearance/gtk4-settings.ini" ]; then
   cp "$BACKUP_DIR/02-appearance/gtk4-settings.ini" "$HOME/.config/gtk-4.0/settings.ini"
 fi
 
-echo "GDM look needs sudo:"
-echo "  sudo install -Dm644 $mod_dir/gdm/00-aurora /etc/dconf/db/gdm.d/00-aurora && sudo dconf update"
+echo "==> GDM login screen dconf"
+if [ ! -f /etc/dconf/profile/gdm ]; then
+  printf 'user-db:gdm\nsystem-db:gdm\nsystem-db:local\nsystem-db:site\nsystem-db:distro\n' | \
+    sudo tee /etc/dconf/profile/gdm >/dev/null
+fi
+sudo install -Dm644 "$mod_dir/gdm/00-aurora" /etc/dconf/db/gdm.d/00-aurora
+sudo dconf update
+
 echo "Module 02 done. Restart budgie-panel or log in again for icon changes."

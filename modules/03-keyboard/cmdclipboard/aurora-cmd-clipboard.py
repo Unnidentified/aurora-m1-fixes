@@ -3,9 +3,8 @@
 
 labwc binds Super+V to this script (see install.sh dconf binds). The
 script asks aurora-focused-app which window is focused: terminal
-windows get Ctrl+Shift+V (the paste accel terminals use), every other
-window gets Ctrl+V (the GUI paste accel). Synthetic keys are sent
-with wtype (Wayland virtual keyboard).
+windows get bracketed-paste insertion, every other window gets Ctrl+V.
+Synthetic keys are sent with wtype (Wayland virtual keyboard).
 
 Usage: aurora-cmd-clipboard.py paste|copy|cut
 Only paste is bound by default: Super+C is already clear-notifications
@@ -23,12 +22,14 @@ LOG_PATH = os.path.expanduser("~/.cache/aurora-cmd-clipboard.log")
 
 def log(message):
     try:
+        os.makedirs(os.path.dirname(LOG_PATH), exist_ok=True)
         if os.path.exists(LOG_PATH) and os.path.getsize(LOG_PATH) > 65536:
             os.remove(LOG_PATH)
-        with open(LOG_PATH, "a") as handle:
+        with open(LOG_PATH, "a", encoding="utf-8") as handle:
             handle.write(f"{time.strftime('%H:%M:%S')} {message}\n")
     except OSError:
         pass
+
 
 TERMINAL_APP_IDS = {
     "org.gnome.Ptyxis",
@@ -98,7 +99,7 @@ def paste_into_terminal():
         send(["ctrl", "shift"], "v")
         return
     result = subprocess.run(
-        ["wtype", "\x1b[200~" + text + "\x1b[201~"], timeout=10
+        ["wtype", "--", "\x1b[200~" + text + "\x1b[201~"], timeout=10
     )
     log(f"terminal paste wtype rc={result.returncode}")
 

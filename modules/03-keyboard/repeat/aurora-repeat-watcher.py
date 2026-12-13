@@ -45,7 +45,7 @@ def desired_lines():
 
 def ensure_repeat():
     try:
-        with open(RC_XML) as handle:
+        with open(RC_XML, "r", encoding="utf-8") as handle:
             lines = handle.read().splitlines()
     except OSError as error:
         log(f"cannot read rc.xml: {error}")
@@ -73,10 +73,12 @@ def ensure_repeat():
         f"{indent}<repeatRate>{rate}</repeatRate>",
         f"{indent}<repeatDelay>{delay}</repeatDelay>",
     ]
-    with open(RC_XML, "w") as handle:
+    tmp = RC_XML + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as handle:
         handle.write("\n".join(lines) + "\n")
-    subprocess.call(["labwc", "-r"])
-    log(f"inserted repeatRate {rate}, repeatDelay {delay}, labwc reloaded")
+    os.replace(tmp, RC_XML)
+    rc = subprocess.call(["labwc", "-r"])
+    log(f"inserted repeatRate {rate}, repeatDelay {delay}, labwc -r rc={rc}")
 
 
 def main():

@@ -1,19 +1,31 @@
 #!/usr/bin/env bash
 # Module 09: Brave + profile, Flatpak apps, LocalSend firewall ports.
-# Needs sudo for dnf and firewall-cmd. BACKUP_DIR points at the extracted
-# backup folder.
+# Needs sudo for dnf repo/package install and firewall-cmd.
+# BACKUP_DIR points at the extracted backup folder.
 set -euo pipefail
 
 BACKUP_DIR="${BACKUP_DIR:-$HOME/Backups/aurora-setup-2026-12-13}"
+repo_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+mod_dir="$repo_dir/modules/09-apps"
 
-echo "==> Brave"
+echo "==> Brave repository and package"
+if [ ! -f /etc/yum.repos.d/brave-browser-nightly.repo ]; then
+  sudo install -Dm644 "$mod_dir/brave-browser-nightly.repo" \
+    /etc/yum.repos.d/brave-browser-nightly.repo
+fi
 sudo dnf install -y brave-origin-nightly
+
 if [ -d "$BACKUP_DIR/09-apps/BraveSoftware" ]; then
   mkdir -p "$HOME/.config/BraveSoftware"
   rsync -a "$BACKUP_DIR/09-apps/BraveSoftware/" "$HOME/.config/BraveSoftware/"
   echo "Brave profile restored from backup (private data, keep the zip private)."
 else
   echo "WARNING: Brave profile not in backup, starting fresh." >&2
+fi
+
+if [ -s "$BACKUP_DIR/09-apps/mimeapps.list" ]; then
+  mkdir -p "$HOME/.config"
+  cp "$BACKUP_DIR/09-apps/mimeapps.list" "$HOME/.config/mimeapps.list"
 fi
 
 echo "==> Flatpak apps"

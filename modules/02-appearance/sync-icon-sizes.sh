@@ -32,7 +32,8 @@ for app in "${apps[@]}"; do
     fi
     for sz in 32 32@2x 48 48@2x scalable scalable@2x; do
       dst="$theme_dir/$ctx/$sz/$app.svg"
-      if [ -f "$dst" ]; then
+      if [ -f "$dst" ] || [ -L "$dst" ]; then
+        rm -f "$dst"
         cp "$src" "$dst"
         echo "synced $ctx/$sz/$app.svg"
       fi
