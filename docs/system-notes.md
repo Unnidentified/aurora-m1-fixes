@@ -15,6 +15,9 @@ These system-level configurations complement the patches and dotfiles in this re
 ## Screenshots
 - **Flameshot (Flatpak):** Bound to `Super+Shift+3` (full screen) and `Super+Shift+4` (region) via Budgie's bridged custom keybindings, saving to `~/Pictures/Screenshots`.
 
+## Cmd+V Paste (`cmdclipboard`)
+- Super+V pastes like macOS Cmd+V in GUI apps and in terminals. `budgie/cmdclipboard/install.sh` builds `aurora-focused-app` (reads the activated toplevel from wlr-foreign-toplevel-management), installs the `aurora-cmd-clipboard.py` helper, and adds a `<Super>v` custom keybinding through the bridge (full paths in the custom-keybindings list; short names crash the bridge sync). GUI windows get synthetic Ctrl+V via wtype. Terminals get clipboard text typed inside bracketed-paste markers, because synthetic Ctrl+Shift+V does not trigger terminal paste under wlroots (wtype sends keycode 9 for every key on its own mini-keymap, which accel matching on the compositor keymap reads as Escape). Super+C stays clear-notifications, so copy/cut helpers exist in the script but are not bound.
+
 ## Keyboard Parity (macOS)
 - Layout: British (`xkb gb`, matching macOS `com.apple.keylayout.British` and the ISO keyboard), with custom symbols in `budgie/keyboard/gb` installed to `~/.config/xkb/symbols/gb`: stock xkb gb is the IBM UK layout (Shift+2 is a quote, section key is grave), Apple GB keycaps are Shift+2 @, Option+2 euro, the key left of 1 is section/plusminus. Karabiner on macOS was stock (no remapping), and Linux hid-apple defaults (no ctrl/cmd/opt swaps, `fnmode` auto) already match; Super is Cmd for the bridged shortcuts in `scripts/apply-gsettings.sh`.
 - Key repeat: 500ms initial delay, then 83ms (12/s), matching macOS repeat timing. The labwc bridge does not sync GNOME repeat settings and drops `repeatRate`/`repeatDelay` from rc.xml on rewrite, so `budgie/keyboardrepeat/` runs a watcher that re-inserts them after each bridge write.
