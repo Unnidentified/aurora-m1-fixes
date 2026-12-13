@@ -5,6 +5,7 @@ PartOf=graphical-session.target
 
 [Service]
 Type=simple
+ExecCondition=/bin/sh -c 'echo "${XDG_CURRENT_DESKTOP:-}" | grep -qi budgie'
 ExecStart=/usr/local/bin/aurora-color-daemon
 ExecStopPost=/usr/local/bin/aurora-color-reset
 Restart=always
