@@ -39,6 +39,7 @@ See [docs/setup-guide.md](docs/setup-guide.md) for building and applying the `bu
 - [Architecture](docs/architecture.md) — How Budgie, `labwc`, `labwc-bridge`, and the shims interact
 - [Setup Guide](docs/setup-guide.md) — Step-by-step build, install, and rollback instructions
 - [System Notes](docs/system-notes.md) — Audio (`speakerguardd-v2`), power (`tuned-ppd`), 80% battery limit, firewalld, and browser DRM notes
+- [macOS parity Phase 1](docs/macos-parity-phase1/HIGHLIGHTS.md) — Display, power, input, and hardware extraction from macOS for Linux parity (#9)
 
 ## License & Attributions
 
