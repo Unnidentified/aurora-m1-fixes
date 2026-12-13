@@ -70,6 +70,12 @@ MODULES
   Holds: nothing to copy. One note file only.
   Why: speaker tuning is rebuilt per machine by the Aurora command in the repo module.
 
+11-gnome-parity/
+  Holds: dconf-gnome.ini, extensions/ (dash-to-panel, appindicator, caffeine, aurora-cmd-clipboard, aurora-workspaces),
+  t3code.desktop, org.buddiesofbudgie.DisplayConfig.desktop (GNOME hide override),
+  gated Budgie unit copies, and aurora-brightness-off.py.
+  Used by: repo module 11 install (GNOME 1:1 parity + Budgie fallback isolation).
+
 LEFT OUT ON PURPOSE (and why)
 
 1. ~/.cache and browser Cache folders: rebuild themselves. Including them only bloats the zip.
