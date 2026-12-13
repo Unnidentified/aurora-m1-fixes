@@ -1,0 +1,9 @@
+$ defaults read com.apple.BezelServices
+{
+    BatteryHistory =     {
+    };
+    afActionHistory =     {
+    };
+    kDim = 1;
+    kDimTime = 10;
+}

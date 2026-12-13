@@ -1,0 +1,81 @@
+$ defaults read com.apple.symbolichotkeys (head 80)
+{
+    AppleSymbolicHotKeys =     {
+        15 =         {
+            enabled = 0;
+        };
+        16 =         {
+            enabled = 0;
+        };
+        164 =         {
+            enabled = 0;
+            value =             {
+                parameters =                 (
+                    65535,
+                    65535,
+                    0
+                );
+                type = standard;
+            };
+        };
+        17 =         {
+            enabled = 0;
+        };
+        18 =         {
+            enabled = 0;
+        };
+        184 =         {
+            enabled = 0;
+            value =             {
+                parameters =                 (
+                    53,
+                    23,
+                    1179648
+                );
+                type = standard;
+            };
+        };
+        19 =         {
+            enabled = 0;
+        };
+        20 =         {
+            enabled = 0;
+        };
+        21 =         {
+            enabled = 0;
+        };
+        22 =         {
+            enabled = 0;
+        };
+        23 =         {
+            enabled = 0;
+        };
+        24 =         {
+            enabled = 0;
+        };
+        25 =         {
+            enabled = 0;
+        };
+        26 =         {
+            enabled = 0;
+        };
+        28 =         {
+            enabled = 0;
+            value =             {
+                parameters =                 (
+                    51,
+                    20,
+                    1179648
+                );
+                type = standard;
+            };
+        };
+        29 =         {
+            enabled = 0;
+            value =             {
+                parameters =                 (
+                    51,
+                    20,
+                    1441792
+                );
+                type = standard;

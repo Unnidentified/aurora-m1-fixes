@@ -1,0 +1,50 @@
+Loaded kexts matching hardware-driver keywords (id index bundle version):
+
+32    4 0xfffffe000736bbd0 0x119b     0x119b     com.apple.driver.AppleAudioClockLibs (600.6) 6213B5CA-F284-3C19-ABB8-6F5EAEB5B005 <9 7 6 5 3>
+34    7 0xfffffe0007a573b0 0x91ec     0x91ec     com.apple.iokit.IOAudio2Family (1.0) 2FA9565E-44BB-3613-9CE2-DA4D1696F51F <7 6 5 3>
+46   30 0xfffffe0007ab3b40 0xdeae8    0xdeae8    com.apple.iokit.IOHIDFamily (2.0.0) 80A0D112-BE32-37AC-A58E-70E2E290C596 <28 19 9 8 7 6 5 4 3>
+53    0 0xfffffe00074b9370 0x1f2f0c   0x1f2f0c   com.apple.driver.AppleH11ANEInterface (10.203.200) ADDDA41B-4920-35FE-B8C2-48F91A1E7D16 <52 42 38 30 28 12 9 8 7 6 5 3>
+60    0 0xfffffe0007701b10 0x140a2    0x140a2    com.apple.driver.AppleRSMChannel (1) 49D54D9D-AD60-3918-8A60-CF7C81E6F3C5 <59 8 7 6 5 3>
+68   13 0xfffffe00077241d0 0x420d7    0x420d7    com.apple.driver.AppleSMC (3.1.9) E8753F70-019D-30D5-A430-FFB663B440AA <67 66 65 52 46 41 40 30 8 7 6 5 3>
+78    0 0xfffffe0007a61500 0x54716    0x54716    com.apple.iokit.IOBluetoothFamily (9.0.0) 966EE757-4CC1-3DD7-8077-24B8245E6F0E <72 30 28 9 8 7 6 5 3>
+95    0 0xfffffe000750f8c0 0x7f24a    0x7f24a    com.apple.driver.AppleH13CameraInterface (11.4.0) BC64D3D9-A353-3FF6-9DE5-E32769A6C49F <38 30 28 12 9 8 7 6 5 3>
+96    0 0xfffffe000741ab00 0xcb30     0xcb30     com.apple.driver.AppleBluetoothModule (1) FF90E080-A145-3AFF-9012-796769E22300 <91 90 30 9 8 7 6 5 3>
+102    5 0xfffffe000748c940 0x163dc    0x163dc    com.apple.driver.AppleEmbeddedAudioLibs (600.6) 5B4FBE4F-38D3-31F3-981C-69D817DD814B <101 32 30 9 8 7 6 5 3>
+104    0 0xfffffe0007880af0 0x1cba1    0x1cba1    com.apple.driver.AudioDMAController-T600x (620.2) 42348CD5-4432-373D-8030-A1A19223B53A <30 8 7 6 5 3>
+106   10 0xfffffe0007b4efb0 0x2b108d   0x2b108d   com.apple.iokit.IOThunderboltFamily (9.3.3) 9EB7FA4B-672E-3B70-A7FE-9A7C94FEE7B9 <71 68 65 8 7 6 5 3>
+111    1 0xfffffe0007388970 0x2b5d41   0x2b5d41   com.apple.driver.AppleBCMWLANCore (1.0.0) 21C50E0B-3F9B-3843-971F-7A90F6C43ECA <110 109 108 90 82 73 64 63 56 55 54 30 21 19 12 9 
+112    3 0xfffffe000741a4f0 0x14e9     0x14e9     com.apple.driver.AppleBluetoothDebugService (1) 317D9920-687F-3CEC-9645-A8C57D82E0D5 <7 6 5 3>
+113    0 0xfffffe0007370f40 0x88e59    0x88e59    com.apple.driver.AppleBCMWLANBusInterfacePCIe (1) 8C13F32C-ED01-319F-A59F-06258842DBC4 <112 111 110 109 108 90 86 73 64 56 54 30 1
+116    0 0xfffffe00077ecb40 0x87649    0x87649    com.apple.driver.AppleThunderboltNHI (7.2.81) 5993E920-6DDB-3DB1-9FB8-0EFAB8B799FC <106 97 73 71 65 42 8 7 6 5 3>
+119    5 0xfffffe0007a7db80 0x8c138    0x8c138    com.apple.iokit.IODisplayPortFamily (1.0.0) 664F26B5-A525-3CC4-924C-DEB0675F1321 <71 65 37 36 35 9 8 7 6 5 3>
+120    0 0xfffffe000746ecf0 0x6c8ac    0x6c8ac    com.apple.driver.AppleDisplayCrossbar (1.0.0) 5C5E9545-A273-3E5E-B5A7-1CD77C08CE64 <119 118 106 71 65 37 30 6 5>
+131    0 0xfffffe0007ad72a0 0x88ce8    0x88ce8    com.apple.iokit.IONVMeFamily (2.1.0) 344E690A-0471-35EE-8556-05B3A3DF870D <130 86 73 68 52 46 41 40 30 23 21 12 9 8 7 6 5 3>
+148    1 0xfffffe00078c0230 0x1d325    0x1d325    com.apple.driver.ExclavesAudioKext (420.2) 88943009-C94E-340F-B1D8-A327E9ECFB51 <9 8 7 6 5>
+149    1 0xfffffe0007911bc0 0x4691     0x4691     com.apple.driver.IISAudioIsolatedStreamECProxy (620.1) 9BC29D38-5887-36B1-B5C7-1951B78CB0AF <148 102 30 9 8 7 6 5>
+150    4 0xfffffe0007172b30 0x1f948    0x1f948    com.apple.iokit.AppleARMIISAudio (620.1) 38104F97-7498-385C-982F-8AFDC04AEB9D <149 102 34 9 8 7 6 5 3>
+151    4 0xfffffe000747e680 0x54e14    0x54e14    com.apple.driver.AppleEmbeddedAudio (1010.2) 543A04BA-DDBE-338E-98EC-EC8D5236AB01 <150 102 46 34 33 30 9 7 6 5 3>
+154    0 0xfffffe0007455aa0 0x1d494    0x1d494    com.apple.driver.AppleDPDisplayTCON (1) DED58C1E-2B58-355D-BF44-E8B7EFA9E028 <153 37 30 9 8 7 6 5 3>
+156    1 0xfffffe0007422040 0x1135c    0x1135c    com.apple.driver.AppleCSEmbeddedAudio (1010.2) 42BF73ED-9257-369E-9934-8B94CDEEE988 <151 150 46 34 33 30 7 6 5 3>
+157    0 0xfffffe00074865e0 0x129e3    0x129e3    com.apple.driver.AppleCS42L84Audio (1010.2) 023DDF29-5FC8-3774-BA94-64F3C3B014AA <156 151 150 46 34 33 30 9 7 6 5 3>
+170    0 0xfffffe000768fbc0 0x3727d    0x3727d    com.apple.driver.AppleMobileDispT600X-DCP (140.0) 998A61C6-C9ED-3921-8EE8-6B73A536E4AB <169 168 167 52 43 40 39 38 37 30 9 7 6 5 3
+178    0 0xfffffe000713e650 0xf0dbe    0xf0dbe    com.apple.AGXG13X (363.3.1) D25AFB07-AD28-3D2A-B374-A2058297DCFF <177 52 38 30 28 21 19 10 9 8 7 6 5 3>
+184    1 0xfffffe0007529cf0 0xa1c3d    0xa1c3d    com.apple.driver.AppleHIDTransport (1020.1) 6E00F891-1FB1-3260-8BD6-8A2B349BFD40 <183 161 68 46 30 8 7 6 5 3>
+185    0 0xfffffe0007537700 0x4e7cb    0x4e7cb    com.apple.driver.AppleHIDTransportSPI (1020.1) 3BF6BD82-564D-3030-9963-3D7D7547AC3A <184 183 30 7 6 5 3>
+190    0 0xfffffe00071620a0 0x51b16    0x51b16    com.apple.driver.AppleAOPAudio (600.1) 588D40B9-0562-32DD-9303-CBC3E4A8CA44 <161 102 34 30 9 8 7 6 5 3>
+191    1 0xfffffe000713a650 0x4120     0x4120     com.apple.AGXFirmwareKextRTBuddy64 (363.3.1) 04A10EB4-80FE-3CC6-8FC9-904804ABDA93 <52 7 6 5 3>
+192    0 0xfffffe0007139870 0x506f     0x506f     com.apple.AGXFirmwareKextG13XRTBuddy (363.3.1) 3E3A8E0E-9526-3080-B044-0AD50D22DC2E <191 52 7 6 5 3>
+196    0 0xfffffe0007829f80 0x8a6d     0x8a6d     com.apple.driver.AppleThunderboltPCIDownAdapter (4.1.1) 61E2EF1A-F084-3826-A99C-D72E73D8B7AF <106 86 73 7 6 5 3>
+197    0 0xfffffe00078300d0 0x2dc5     0x2dc5     com.apple.driver.AppleThunderboltUSBDownAdapter (1.0.4) F96FB79A-5898-38E0-BB2B-E56C22EA9332 <106 7 6 5 3>
+198    1 0xfffffe0007791080 0x4c678    0x4c678    com.apple.driver.AppleThunderboltDPAdapterFamily (8.5.1) 16708B07-0787-3CCD-A5F3-F4419BCD70F0 <106 7 6 5 3>
+199    0 0xfffffe000779ee70 0xf5b3     0xf5b3     com.apple.driver.AppleThunderboltDPInAdapter (8.5.1) 1AC03D3D-51C2-3E85-9719-90122275F7CA <198 106 7 6 5 3>
+202    0 0xfffffe00077c0180 0x6a05a    0x6a05a    com.apple.driver.AppleThunderboltIP (4.0.3) C7B8D6D1-A285-3A41-A938-19BCCDB5858C <106 73 54 7 6 5 3>
+204    0 0xfffffe0007418520 0xfda1     0xfda1     com.apple.driver.AppleBluetoothDebug (1) 0048C2A3-9AAD-3E1A-AFDC-18D007781576 <112 90 8 7 6 5 3>
+207    1 0xfffffe0007422ec0 0x950c     0x950c     com.apple.driver.AppleCallbackPowerSource (1) B05A5B1B-0543-3C3B-B5C6-5103D670B6DD <8 7 6 5 3>
+208    1 0xfffffe0007abf760 0xd96f     0xd96f     com.apple.driver.IOHIDPowerSource (1) CB680CFB-21D0-3CB7-BABA-DA41DBF64A60 <207 46 8 7 6 5 3>
+240    2 0xfffffe00076b8b50 0x27680    0x27680    com.apple.driver.AppleMultitouchDriver (1010.4) 46FBC295-B754-37F8-B778-0BEA5C76865C <183 46 28 9 8 7 6 5 3>
+241    0 0xfffffe000783aaf0 0xf686     0xf686     com.apple.driver.AppleTopCaseHIDEventDriver (1020.1) 04CA1125-0354-35B9-9145-67833E628826 <240 183 46 8 7 6 5 3>
+242    0 0xfffffe0007525b80 0x9474     0x9474     com.apple.driver.AppleHIDKeyboard (9070.3.1) 8BBDBA54-816B-3376-BC59-C9180C780862 <46 8 7 6 5>
+252    1 0xfffffe0007a57da0 0x32dec    0x32dec    com.apple.iokit.IOAudioFamily (800.1) A6FED70F-5F13-3285-808F-66C59E747E9B <7 6 5 3>
+253    0 0xfffffe00078663e0 0x7426c    0x7426c    com.apple.driver.AppleUSBAudio (910.2) E39C224C-E2EF-381F-94EC-6320242C1237 <252 133 73 72 70 32 8 7 6 5 3>
+255    0 0xfffffe0007c8f390 0xb087     0xb087     com.apple.driver.usb.IOUSBHostHIDDevice (1.2) 562CA3CE-D7E7-30D3-914F-8F5BA841A057 <72 69 46 7 6 5 3>
+(47 matching lines of 257 total)

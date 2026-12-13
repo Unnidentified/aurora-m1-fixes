@@ -1,0 +1,26 @@
+unt"=1}
+    | |   |   "IOUserClientDefaultLockingSingleThreadExternalMethod" = No
+    | |   |   "IOUserClientEntitlements" = No
+    | |   |   "IOUserClientDefaultLockingSetProperties" = Yes
+    | |   | }
+    | |   | 
+    | |   +-o IOHIDUserDevice  <class IOHIDUserDevice, id 0x100000c16, registered, matched, active, busy 0 (326 ms), retain 10>
+    | |     | {
+    | |     |   "HIDVirtualDevice" = Yes
+    | |     |   "Transport" = "USB"
+    | |     |   "Built-In" = Yes
+    | |     |   "Product" = "Keyboard Backlight"
+    | |     |   "KeyboardUniqueID" = 95159106
+    | |     |   "HIDDefaultBehavior" = Yes
+    | |     |   "MaxInputReportSize" = 1
+    | |     |   "IOReportLegendPublic" = Yes
+    | |     |   "Privileged" = Yes
+    | |     |   "DeviceUsagePairs" = ({"DeviceUsagePage"=65280,"DeviceUsage"=15})
+    | |     |   "ReportDescriptor" = <0600ff0a0f00a101850167e1000001550d0670ff090116640026443975209501b1420902660110550d150027ffff000075209501b142850309031500250175089501b1420904660110550d150027ffff000075209501b142c0>
+    | |     |   "MaxOutputReportSize" = 1
+    | |     |   "IOUserClientClass" = "IOHIDLibUserClient"
+    | |     |   "IOCFPlugInTypes" = {"FA12FA38-6F1A-11D4-BA0C-0005028F18D5"="IOHIDFamily.kext/Contents/PlugIns/IOHIDLib.plugin","40A57A4E-26A0-11D8-9295-000A958A2C78"="IOHIDFamily.kext/Contents/PlugIns/IOHIDLib.plugin","7DDEECA8-A7B4-11DA-8A0E-0014519758EF"="IOHIDFamily.kext/Contents/PlugIns/IOHIDLib.plugin"}
+    | |     |   "VendorID" = 1452
+    | |     |   "PrimaryUsage" = 15
+    | |     |   "ProductID" = 834
+    | |     |   "Elements" = ({"ReportID"=0,"ElementCookie"=1,"CollectionType"=1,"Type"=513,"VariableSize"=0,"Elements"=({"VariableSize"=0,"UnitExponent"=13,"IsRelative"=No,"UsagePage"=65392,"Max"=14660,"IsArray"=No,"Type"=257,"Size"=32,"Min"=100,"Flags"=66,"ReportID"=1,"Usage"=1,"ReportCount"=1,"Unit"=16777441,"HasNullState"=Yes,"ReportSize"=32,"HasPreferredState"=Yes,"IsNonLinear"=No,"ScaledMin"=100,"IsWrapping"=No,"ScaledMax"=14660,"ElementCookie"=8},{"VariableSize"=0,"UnitExponent"=13,"IsRelative"=No,"UsagePage"=65392,"Max"=65535,"IsArray"=No,"Type"=257,"Size"=32,"Min"=0,"Flags"=66,"ReportID"=1,"Usage"=2,"ReportCount"=1,"Unit"=4097,"HasNullState"=Yes,"ReportSize"=32,"HasPreferredState"=Yes,"IsNonLinear"=No,"ScaledMin"=0,"IsWrapping"=No,"ScaledMax"=65535,"ElementCookie"=9},{"VariableSize"=0,"UnitExponent"=13,"IsRelative"=No,"UsagePage"=65392,"Max"=1,"IsArray"=No,"Type"=257,"Size"=8,"Min"=0,"Flags"=66,"ReportID"=3,"Usage"=3,"ReportCount"=1,"Unit"=4097,"HasNullState"=Yes,"ReportSize"=8,"HasPreferredState"=Yes,"IsNonLinear"=No,"ScaledMin"=0,"IsWrapping"=No,"ScaledMax"=1,"ElementCookie"=10},{"VariableSize"=0,"UnitExponent"=13,"IsRelative"=No,"UsagePage"=65392,"Max"=65535,"IsArray"=No,"Type"=257,"Size"=32,"Min"=0,"Flags"=66,"ReportID"=3,"Usage"=4,"ReportCount"=1,"Unit"=4097,"HasNullState"=Yes,"ReportSize"=32,"HasPreferredState"=Yes,"IsNonLinear"=No,"ScaledMin"=0,"IsWrapping"=No,"ScaledMax"=65535,"ElementCookie"=11}),"UsagePage"=65280,"Usage"=15},{"VariableSize"=0,"UnitExponent"=0,"IsRelative"=No,"UsagePage"=0,"Max"=0,"IsArray"=Yes,"Type"=5,"Size"=0,"Min"=0,"Flags"=0,"ReportID"=0,"Usage"=18446744073709551615,"ReportCount"=1,"Unit"=0,"HasNullState"=No,"ReportSize"=0,"HasPreferredState"=Yes,"IsNonLinear"=No,"ScaledMin"=0,"IsWrapping"=No,"ScaledMax"=0,"ElementCookie"=3},{"VariableSize"=0,"UnitExponent"=0,"IsRelative"=No,"UsagePage"=0,"Max"=1,"IsArray"=Yes,"Type"=5,"Size"=1,"Min"=0,"Flags"=0,"ReportID"=0,"Usage"=0,"ReportCount"=1,"Unit"=0,"HasNullState"=No,"ReportSize"=1,"HasPreferredState"=Yes,"IsNonLinear"=No,"ScaledMin"=0,"IsWrapping"=No,"ScaledMax"=1,"ElementCookie"=2},{"VariableSize"=0,"UnitExponent"=0,"IsRelative"=No,"UsagePage"=0,"Max"=0,"IsArray"=Yes,"Type"=5,"Size"=0,"Min"=0,"Flags"=0,"ReportID"=1,"Usage"=18446744073709551615,"ReportCount"=1,"Unit"=0,"HasNullState"=No,"ReportSize"=0,"HasPreferredState"=Yes,"IsNonLinear"=No,"ScaledMin"=0,"IsWrapping"=No,"ScaledMax"=0,"ElementCookie"=5},{"VariableSize"=0,"UnitE

@@ -1,0 +1,102 @@
+$ sudo defaults read com.apple.CoreBrightness
+{
+    "CBUser-0" =     {
+        CBBlueReductionStatus =         {
+            AutoBlueReductionEnabled = 1;
+            BlueLightReductionSchedule =             {
+                DayStartHour = 7;
+                DayStartMinute = 0;
+                NightStartHour = 22;
+                NightStartMinute = 0;
+            };
+            BlueReductionAvailable = 1;
+            BlueReductionEnabled = 0;
+            BlueReductionMode = 0;
+            BlueReductionSunScheduleAllowed = 1;
+            Version = 1;
+        };
+    };
+    "CBUser-REDACTED" =     {
+        CBBlueLightReductionCCTTargetRaw = "5028.764";
+        CBBlueReductionStatus =         {
+            AutoBlueReductionEnabled = 1;
+            BlueLightReductionAlgoOverride = 0;
+            BlueLightReductionSchedule =             {
+                DayStartHour = 7;
+                DayStartMinute = 0;
+                NightStartHour = 22;
+                NightStartMinute = 0;
+            };
+            BlueReductionAvailable = 1;
+            BlueReductionEnabled = 0;
+            BlueReductionMode = 0;
+            BlueReductionSunScheduleAllowed = 1;
+            Version = 1;
+        };
+        CBColorAdaptationEnabled = 1;
+    };
+    "CBUser-REDACTED" =     {
+        CBBlueReductionStatus =         {
+            AutoBlueReductionEnabled = 1;
+            BlueLightReductionSchedule =             {
+                DayStartHour = 7;
+                DayStartMinute = 0;
+                NightStartHour = 22;
+                NightStartMinute = 0;
+            };
+            BlueReductionAvailable = 1;
+            BlueReductionEnabled = 0;
+            BlueReductionMode = 0;
+            BlueReductionSunScheduleAllowed = 1;
+            Version = 1;
+        };
+    };
+    DisplayPreferences =     {
+        "37D8832A-2D66-02CA-B9F7-8F30A301B230" =         {
+            AutoBrightnessCurve =             {
+                Backlight1 = "74.87021";
+                Backlight2 = "1232.316";
+                Lux1 = 0;
+                Lux2 = "438.2254";
+                LuxThreshold = "78.5";
+                Version = 3;
+            };
+            AutoBrightnessEnable = 1;
+            AutoBrightnessGoodCurve =             {
+                Backlight1 = "81.84041";
+                Backlight2 = "378.7682";
+                Lux1 = 0;
+                Lux2 = "438.2254";
+                LuxThreshold = "78.5";
+                Version = 3;
+            };
+            BatteryReductionFactor = 1;
+            BrightnessLevelNits = "356.4244";
+        };
+    };
+    "Keyboard Dim Time" = 0;
+    KeyboardBacklight =     {
+        95159106 =         {
+            KeyboardBacklightAdjustedBrightnessCurve =             {
+                KeyboardCurveX1 = 0;
+                KeyboardCurveX2 = 70;
+                KeyboardCurveX3 = 160;
+                KeyboardCurveX4 = 300;
+                KeyboardCurveY1 = "-2.695084";
+                KeyboardCurveY2 = "3.810291";
+                KeyboardCurveY3 = "3.810291";
+                KeyboardCurveY4 = "0.1466";
+            };
+            KeyboardBacklightMaxUser = "14.66";
+        };
+        KeyboardBacklightABEnabled = 1;
+        KeyboardBacklightIdleDimTime = 0;
+        KeyboardBacklightManualBrightness = 0;
+        KeyboardBacklightMuted = 1;
+        KeyboardBacklightPrefVersion = 1;
+        KeyboardBacklightUserOffset = 0;
+    };
+}
+$ sudo ls /Library/Preferences | grep -i bright
+$ sudo plutil -p /Library/Preferences/com.apple.CoreBrightness.plist
+/Library/Preferences/com.apple.CoreBrightness.plist: (The file “com.apple.CoreBrightness.plist” couldn’t be opened because there is no such file.)

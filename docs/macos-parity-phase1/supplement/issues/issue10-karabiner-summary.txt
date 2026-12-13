@@ -1,0 +1,12 @@
+Karabiner-Elements presence (dirs exist, no process at capture):
+total 8
+drwx------   5 <user>  staff  160 Jun 30 01:38 .
+drwxr-xr-x@ 24 <user>  staff  768 Dec 13 01:45 ..
+drwx------   3 <user>  staff   96 Jun 30 01:30 assets
+drwx------   3 <user>  staff   96 Jun 30 01:32 automatic_backups
+-rw-------   1 <user>  staff  410 Jun 30 01:38 karabiner.json
+
+profile: Default profile selected: True
+complex_modifications rules: 0
+virtual_hid_keyboard: {'keyboard_type_v2': 'iso'}
+devices/devices entries etc. not listed (stock profile).

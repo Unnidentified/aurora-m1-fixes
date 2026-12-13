@@ -1,0 +1,229 @@
+file: phase1-macos-parity/01-display/icc/Library_ColorSync_Profiles/Black & White.icc
+  bytes=26060 header_size=26060 class=abst colorspace=Lab  pcs=Lab  version=2.2.0
+  desc[desc] = 'Black & White'
+  cprt[text] bytes=56
+  wtpt[XYZ] = (0.95050, 1.00000, 1.08900)
+
+file: phase1-macos-parity/01-display/icc/Library_ColorSync_Profiles/Blue Tone.icc
+  bytes=30904 header_size=30904 class=abst colorspace=Lab  pcs=Lab  version=2.2.0
+  desc[desc] = 'Blue Tone'
+  cprt[text] bytes=56
+  wtpt[XYZ] = (0.96420, 1.00000, 0.82491)
+
+file: phase1-macos-parity/01-display/icc/Library_ColorSync_Profiles/Color LCD-37D8832A-2D66-02CA-B9F7-8F30A301B230.icc
+  bytes=4076 header_size=4076 class=mntr colorspace=RGB  pcs=XYZ  version=2.1.0
+  desc[desc] = 'Display'
+  cprt[text] bytes=35
+  wtpt[XYZ] = (0.95045, 1.00000, 1.08905)
+  rXYZ[XYZ] = (0.51512, 0.24120, -0.00105)
+  gXYZ[XYZ] = (0.29198, 0.69225, 0.04189)
+  bXYZ[XYZ] = (0.15710, 0.06657, 0.78407)
+  rTRC[curv] bytes=2060
+  bTRC[curv] bytes=2060
+  gTRC[curv] bytes=2060
+
+file: phase1-macos-parity/01-display/icc/Library_ColorSync_Profiles/Gray Tone.icc
+  bytes=30896 header_size=30896 class=abst colorspace=Lab  pcs=Lab  version=2.2.0
+  desc[desc] = 'Gray Tone'
+  cprt[text] bytes=56
+  wtpt[XYZ] = (0.96420, 1.00000, 0.82491)
+
+file: phase1-macos-parity/01-display/icc/Library_ColorSync_Profiles/LG TV-07462D7D-0051-47C5-8C76-50545A5CD1A3.icc
+  bytes=512 header_size=512 class=mntr colorspace=RGB  pcs=XYZ  version=4.0.0
+  cprt[mluc] bytes=80
+  wtpt[XYZ] = (0.96420, 1.00000, 0.82491)
+  rXYZ[XYZ] = (0.43448, 0.22180, 0.01399)
+  gXYZ[XYZ] = (0.38635, 0.71815, 0.09782)
+  bXYZ[XYZ] = (0.14337, 0.06004, 0.71309)
+  rTRC[para] type=0 params=[1.961]
+  chad[sf32] = [1.0486, 0.0233, -0.0503, 0.0302, 0.99, -0.0171, -0.0092, 0.015, 0.7517]
+  bTRC[para] type=0 params=[1.961]
+  gTRC[para] type=0 params=[1.961]
+
+file: phase1-macos-parity/01-display/icc/Library_ColorSync_Profiles/LG TV-1E6D0100-0000-0000-011C-010380A05A78.icc
+  bytes=512 header_size=512 class=mntr colorspace=RGB  pcs=XYZ  version=4.0.0
+  cprt[mluc] bytes=80
+  wtpt[XYZ] = (0.96420, 1.00000, 0.82491)
+  rXYZ[XYZ] = (0.43448, 0.22180, 0.01399)
+  gXYZ[XYZ] = (0.38635, 0.71815, 0.09782)
+  bXYZ[XYZ] = (0.14337, 0.06004, 0.71309)
+  rTRC[para] type=0 params=[1.961]
+  chad[sf32] = [1.0486, 0.0233, -0.0503, 0.0302, 0.99, -0.0171, -0.0092, 0.015, 0.7517]
+  bTRC[para] type=0 params=[1.961]
+  gTRC[para] type=0 params=[1.961]
+
+file: phase1-macos-parity/01-display/icc/Library_ColorSync_Profiles/Lightness Decrease.icc
+  bytes=3396 header_size=3396 class=abst colorspace=Lab  pcs=Lab  version=2.2.0
+  desc[desc] = 'Lightness Decrease'
+  cprt[text] bytes=56
+  wtpt[XYZ] = (0.95050, 1.00000, 1.08900)
+
+file: phase1-macos-parity/01-display/icc/Library_ColorSync_Profiles/Lightness Increase.icc
+  bytes=3372 header_size=3372 class=abst colorspace=Lab  pcs=Lab  version=2.2.0
+  desc[desc] = 'Lightness Increase'
+  cprt[text] bytes=56
+  wtpt[XYZ] = (0.95050, 1.00000, 1.08900)
+
+file: phase1-macos-parity/01-display/icc/Library_ColorSync_Profiles/Panasonic-TV-AD364131-12B0-461C-95A9-D8AC4A3ED2DF.icc
+  bytes=524 header_size=524 class=mntr colorspace=RGB  pcs=XYZ  version=4.0.0
+  cprt[mluc] bytes=80
+  wtpt[XYZ] = (0.96420, 1.00000, 0.82491)
+  rXYZ[XYZ] = (0.43700, 0.23125, 0.00496)
+  gXYZ[XYZ] = (0.32065, 0.62927, 0.05399)
+  bXYZ[XYZ] = (0.20656, 0.13948, 0.76596)
+  rTRC[para] type=0 params=[1.961]
+  chad[sf32] = [1.0786, 0.0327, -0.0844, 0.0408, 1.0, -0.0282, -0.0162, 0.0269, 0.5788]
+  bTRC[para] type=0 params=[1.961]
+  gTRC[para] type=0 params=[1.961]
+
+file: phase1-macos-parity/01-display/icc/Library_ColorSync_Profiles/Sepia Tone.icc
+  bytes=30924 header_size=30924 class=abst colorspace=Lab  pcs=Lab  version=2.2.0
+  desc[desc] = 'Sepia'
+  cprt[text] bytes=56
+  wtpt[XYZ] = (0.96420, 1.00000, 0.82491)
+
+file: phase1-macos-parity/01-display/icc/Library_ColorSync_Profiles/WebSafeColors.icc
+  bytes=11504 header_size=11504 class=nmcl colorspace=RGB  pcs=Lab  version=2.2.0
+  desc[desc] = 'Web Safe Colors'
+  cprt[text] bytes=56
+  wtpt[XYZ] = (0.96420, 1.00000, 0.82491)
+
+file: phase1-macos-parity/01-display/icc/System_Library_ColorSync_Profiles/ACESCG Linear.icc
+  bytes=600 header_size=600 class=mntr colorspace=RGB  pcs=XYZ  version=4.0.0
+  cprt[mluc] bytes=80
+  wtpt[XYZ] = (0.96419, 1.00000, 0.82489)
+  rXYZ[XYZ] = (0.68988, 0.28452, -0.00604)
+  gXYZ[XYZ] = (0.14977, 0.67169, 0.01001)
+  bXYZ[XYZ] = (0.12456, 0.04379, 0.82094)
+  rTRC[curv] bytes=14
+  chad[sf32] = [1.0342, 0.0168, -0.0375, 0.0216, 0.9922, -0.0127, -0.0069, 0.0113, 0.813]
+  bTRC[curv] bytes=14
+  gTRC[curv] bytes=14
+
+file: phase1-macos-parity/01-display/icc/System_Library_ColorSync_Profiles/AdobeRGB1998.icc
+  bytes=560 header_size=560 class=mntr colorspace=RGB  pcs=XYZ  version=2.1.0
+  cprt[text] bytes=50
+  desc[desc] = 'Adobe RGB (1998)'
+  wtpt[XYZ] = (0.95045, 1.00000, 1.08905)
+  rTRC[curv] bytes=14
+  gTRC[curv] bytes=14
+  bTRC[curv] bytes=14
+  rXYZ[XYZ] = (0.60974, 0.31111, 0.01947)
+  gXYZ[XYZ] = (0.20528, 0.62567, 0.06087)
+  bXYZ[XYZ] = (0.14919, 0.06322, 0.74457)
+
+file: phase1-macos-parity/01-display/icc/System_Library_ColorSync_Profiles/DCI(P3) RGB.icc
+  bytes=556 header_size=556 class=mntr colorspace=RGB  pcs=XYZ  version=4.0.0
+  cprt[mluc] bytes=80
+  wtpt[XYZ] = (0.96419, 1.00000, 0.82489)
+  rXYZ[XYZ] = (0.48616, 0.22668, -0.00081)
+  gXYZ[XYZ] = (0.32385, 0.71033, 0.04323)
+  bXYZ[XYZ] = (0.15419, 0.06299, 0.78247)
+  rTRC[para] type=0 params=[2.60001]
+  chad[sf32] = [1.0738, 0.0388, -0.0369, 0.0556, 0.964, -0.0143, -0.0043, 0.0053, 0.8628]
+  bTRC[para] type=0 params=[2.60001]
+  gTRC[para] type=0 params=[2.60001]
+
+file: phase1-macos-parity/01-display/icc/System_Library_ColorSync_Profiles/Display P3.icc
+  bytes=536 header_size=536 class=mntr colorspace=RGB  pcs=XYZ  version=4.0.0
+  cprt[mluc] bytes=80
+  wtpt[XYZ] = (0.96419, 1.00000, 0.82489)
+  rXYZ[XYZ] = (0.51512, 0.24120, -0.00105)
+  gXYZ[XYZ] = (0.29198, 0.69225, 0.04189)
+  bXYZ[XYZ] = (0.15710, 0.06657, 0.78407)
+  rTRC[para] type=3 params=[2.39999, 0.94786, 0.05214, 0.07739, 0.04045]
+  chad[sf32] = [1.0479, 0.0229, -0.0502, 0.0296, 0.9905, -0.0171, -0.0092, 0.0151, 0.7517]
+  bTRC[para] type=3 params=[2.39999, 0.94786, 0.05214, 0.07739, 0.04045]
+  gTRC[para] type=3 params=[2.39999, 0.94786, 0.05214, 0.07739, 0.04045]
+
+file: phase1-macos-parity/01-display/icc/System_Library_ColorSync_Profiles/Generic CMYK Profile.icc
+  bytes=55280 header_size=55280 class=prtr colorspace=CMYK pcs=Lab  version=2.2.0
+  desc[desc] = 'Generic CMYK Profile'
+  cprt[text] bytes=56
+  wtpt[XYZ] = (0.70659, 0.73444, 0.56992)
+
+file: phase1-macos-parity/01-display/icc/System_Library_ColorSync_Profiles/Generic Gray Gamma 2.2 Profile.icc
+  bytes=4508 header_size=4508 class=mntr colorspace=GRAY pcs=XYZ  version=2.0.0
+  desc[desc] = 'Generic Gray Gamma 2.2 Profile'
+  cprt[text] bytes=35
+  wtpt[XYZ] = (0.95045, 1.00000, 1.08905)
+
+file: phase1-macos-parity/01-display/icc/System_Library_ColorSync_Profiles/Generic Gray Profile.icc
+  bytes=2020 header_size=2020 class=mntr colorspace=GRAY pcs=XYZ  version=2.2.0
+  desc[desc] = 'Generic Gray Profile'
+  cprt[text] bytes=56
+  wtpt[XYZ] = (0.95045, 1.00000, 1.08905)
+
+file: phase1-macos-parity/01-display/icc/System_Library_ColorSync_Profiles/Generic Lab Profile.icc
+  bytes=3588 header_size=3588 class=spac colorspace=Lab  pcs=Lab  version=2.2.0
+  desc[desc] = 'Generic Lab Profile'
+  cprt[text] bytes=56
+  wtpt[XYZ] = (0.96419, 1.00000, 0.82489)
+
+file: phase1-macos-parity/01-display/icc/System_Library_ColorSync_Profiles/Generic RGB Profile.icc
+  bytes=1992 header_size=1992 class=mntr colorspace=RGB  pcs=XYZ  version=2.2.0
+  desc[desc] = 'Generic RGB Profile'
+  cprt[text] bytes=56
+  wtpt[XYZ] = (0.95047, 1.00000, 1.08910)
+  rXYZ[XYZ] = (0.45430, 0.24191, 0.01489)
+  gXYZ[XYZ] = (0.35335, 0.67363, 0.09064)
+  bXYZ[XYZ] = (0.15665, 0.08446, 0.71957)
+  rTRC[curv] bytes=14
+  chad[sf32] = [1.0479, 0.0229, -0.0502, 0.0296, 0.9905, -0.0171, -0.0092, 0.0151, 0.7516]
+  bTRC[curv] bytes=14
+  gTRC[curv] bytes=14
+
+file: phase1-macos-parity/01-display/icc/System_Library_ColorSync_Profiles/Generic XYZ Profile.icc
+  bytes=1936 header_size=1936 class=spac colorspace=XYZ  pcs=XYZ  version=2.2.0
+  desc[desc] = 'Generic XYZ Profile'
+  cprt[text] bytes=56
+  wtpt[XYZ] = (0.96419, 1.00000, 0.82489)
+
+file: phase1-macos-parity/01-display/icc/System_Library_ColorSync_Profiles/ITU-2020.icc
+  bytes=556 header_size=556 class=mntr colorspace=RGB  pcs=XYZ  version=4.0.0
+  cprt[mluc] bytes=80
+  wtpt[XYZ] = (0.96420, 1.00000, 0.82491)
+  rXYZ[XYZ] = (0.67348, 0.27904, -0.00194)
+  gXYZ[XYZ] = (0.16566, 0.67534, 0.02998)
+  bXYZ[XYZ] = (0.12505, 0.04561, 0.79684)
+  rTRC[para] type=3 params=[2.22223, 0.90967, 0.09033, 0.22223, 0.08099]
+  chad[sf32] = [1.0479, 0.0229, -0.0502, 0.0296, 0.9905, -0.0171, -0.0092, 0.0151, 0.7517]
+  bTRC[para] type=3 params=[2.22223, 0.90967, 0.09033, 0.22223, 0.08099]
+  gTRC[para] type=3 params=[2.22223, 0.90967, 0.09033, 0.22223, 0.08099]
+
+file: phase1-macos-parity/01-display/icc/System_Library_ColorSync_Profiles/ITU-709.icc
+  bytes=556 header_size=556 class=mntr colorspace=RGB  pcs=XYZ  version=4.0.0
+  cprt[mluc] bytes=80
+  wtpt[XYZ] = (0.96419, 1.00000, 0.82489)
+  rXYZ[XYZ] = (0.43607, 0.22249, 0.01392)
+  gXYZ[XYZ] = (0.38515, 0.71687, 0.09708)
+  bXYZ[XYZ] = (0.14307, 0.06061, 0.71410)
+  rTRC[para] type=3 params=[2.22223, 0.90991, 0.09009, 0.22223, 0.08099]
+  chad[sf32] = [1.0479, 0.0229, -0.0502, 0.0296, 0.9905, -0.0171, -0.0092, 0.0151, 0.7517]
+  bTRC[para] type=3 params=[2.22223, 0.90991, 0.09009, 0.22223, 0.08099]
+  gTRC[para] type=3 params=[2.22223, 0.90991, 0.09009, 0.22223, 0.08099]
+
+file: phase1-macos-parity/01-display/icc/System_Library_ColorSync_Profiles/ROMM RGB.icc
+  bytes=568 header_size=568 class=mntr colorspace=RGB  pcs=XYZ  version=4.0.0
+  cprt[mluc] bytes=80
+  wtpt[XYZ] = (0.96419, 1.00000, 0.82489)
+  rXYZ[XYZ] = (0.79767, 0.28804, 0.00000)
+  gXYZ[XYZ] = (0.13519, 0.71188, 0.00000)
+  bXYZ[XYZ] = (0.03136, 0.00009, 0.82520)
+  rTRC[para] type=3 params=[1.8, 1.0, 0.0, 0.0625, 0.00195]
+  chad[sf32] = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]
+  bTRC[para] type=3 params=[1.8, 1.0, 0.0, 0.0625, 0.00195]
+  gTRC[para] type=3 params=[1.8, 1.0, 0.0, 0.0625, 0.00195]
+
+file: phase1-macos-parity/01-display/icc/System_Library_ColorSync_Profiles/sRGB Profile.icc
+  bytes=3144 header_size=3144 class=mntr colorspace=RGB  pcs=XYZ  version=2.1.0
+  cprt[text] bytes=51
+  desc[desc] = 'sRGB IEC61966-2.1'
+  wtpt[XYZ] = (0.95045, 1.00000, 1.08905)
+  rXYZ[XYZ] = (0.43607, 0.22249, 0.01392)
+  gXYZ[XYZ] = (0.38515, 0.71687, 0.09708)
+  bXYZ[XYZ] = (0.14307, 0.06061, 0.71410)
+  rTRC[curv] bytes=2060
+  gTRC[curv] bytes=2060
+  bTRC[curv] bytes=2060
+

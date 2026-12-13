@@ -1,0 +1,66 @@
+SMC endpoint dump: 347 nodes (sudo ioreg -c AppleSMCKeysEndpoint)
+
+node classes (top 20):
+  162  IOHIDEventServiceUserClient
+  100  AppleARMPMUPowerSensor
+   62  AppleARMPMUTempSensor
+    6  AppleSmartBatteryCell
+    5  AppleSMCClient
+    3  AppleSmartBatteryBank
+    2  AppleSMCInterface
+    1  AppleSMCKeysEndpoint
+    1  AppleSMCPMU
+    1  AppleSMCChargerUtil
+    1  AppleSmartBatteryManager
+    1  AppleSmartBattery
+    1  AppleSmartBatteryPack
+    1  AppleChargerData
+
+first 40 node names:
+AppleSMCKeysEndpoint <AppleSMCKeysEndpoint>
+AppleARMPMUPowerSensor <AppleARMPMUPowerSensor>
+IOHIDEventServiceUserClient <IOHIDEventServiceUserClient>
+AppleARMPMUTempSensor <AppleARMPMUTempSensor>
+IOHIDEventServiceUserClient <IOHIDEventServiceUserClient>
+AppleARMPMUTempSensor <AppleARMPMUTempSensor>
+IOHIDEventServiceUserClient <IOHIDEventServiceUserClient>
+AppleARMPMUTempSensor <AppleARMPMUTempSensor>
+IOHIDEventServiceUserClient <IOHIDEventServiceUserClient>
+AppleARMPMUTempSensor <AppleARMPMUTempSensor>
+IOHIDEventServiceUserClient <IOHIDEventServiceUserClient>
+AppleARMPMUTempSensor <AppleARMPMUTempSensor>
+IOHIDEventServiceUserClient <IOHIDEventServiceUserClient>
+AppleARMPMUTempSensor <AppleARMPMUTempSensor>
+IOHIDEventServiceUserClient <IOHIDEventServiceUserClient>
+AppleARMPMUTempSensor <AppleARMPMUTempSensor>
+IOHIDEventServiceUserClient <IOHIDEventServiceUserClient>
+AppleARMPMUTempSensor <AppleARMPMUTempSensor>
+IOHIDEventServiceUserClient <IOHIDEventServiceUserClient>
+AppleARMPMUTempSensor <AppleARMPMUTempSensor>
+IOHIDEventServiceUserClient <IOHIDEventServiceUserClient>
+AppleARMPMUTempSensor <AppleARMPMUTempSensor>
+IOHIDEventServiceUserClient <IOHIDEventServiceUserClient>
+AppleARMPMUTempSensor <AppleARMPMUTempSensor>
+IOHIDEventServiceUserClient <IOHIDEventServiceUserClient>
+AppleARMPMUTempSensor <AppleARMPMUTempSensor>
+IOHIDEventServiceUserClient <IOHIDEventServiceUserClient>
+AppleARMPMUTempSensor <AppleARMPMUTempSensor>
+IOHIDEventServiceUserClient <IOHIDEventServiceUserClient>
+AppleARMPMUTempSensor <AppleARMPMUTempSensor>
+IOHIDEventServiceUserClient <IOHIDEventServiceUserClient>
+AppleARMPMUTempSensor <AppleARMPMUTempSensor>
+IOHIDEventServiceUserClient <IOHIDEventServiceUserClient>
+AppleARMPMUTempSensor <AppleARMPMUTempSensor>
+IOHIDEventServiceUserClient <IOHIDEventServiceUserClient>
+AppleARMPMUTempSensor <AppleARMPMUTempSensor>
+IOHIDEventServiceUserClient <IOHIDEventServiceUserClient>
+AppleARMPMUTempSensor <AppleARMPMUTempSensor>
+IOHIDEventServiceUserClient <IOHIDEventServiceUserClient>
+AppleARMPMUTempSensor <AppleARMPMUTempSensor>
+PMU sensor products: 76 distinct, 156 endpoints
+  IP0sx2, IP1sx2, IP2sx2, TP0sx2, TP1gx2, TP1sx2, TP2gx2, TP2sx2, TP3gx2, VP0sx2, VP0ux2, VP1sx2, VP2sx2, VPasx2, VPbsx2, VPcsx2, ibuck0x2, ibuck1x2, ibuck10x2, ibuck2x2, ibuck3x2, ibuck4x2, ibuck5x2, ibuck6x2, ibuck7x2, ibuck8x2, ibuck9x2, ildo0x2, ildo1x2, ildo10x2, ildo11x2, ildo2x2, ildo3x2, ildo4x2, ildo5x2, ildo6x2, tcalx2, tdev1x2, tdev2x2, tdev3x2, tdev4x2, tdev5x2, tdev6x2, tdev7x2, tdev8x2, tdie0x2, tdie1x4, tdie10x2, tdie2x4, tdie3x2, tdie4x2, tdie5x2, tdie6x2, tdie7x2, tdie8x2, tdie9x2, vbuck0x2, vbuck1x2, vbuck10x2, vbuck2x2, vbuck3x2, vbuck4x2, vbuck5x2, vbuck6x2, vbuck7x2, vbuck8x2, vbuck9x2, vldo0x2, vldo1x2, vldo10x2, vldo11x2, vldo2x2, vldo3x2, vldo4x2, vldo5x2, vldo6x2
+Sensor readings are HID events (not static ioreg properties);
+powermetrics aggregates power. Static dump = inventory only.
+
+distinct 4-char property keys: 0; sample:
+

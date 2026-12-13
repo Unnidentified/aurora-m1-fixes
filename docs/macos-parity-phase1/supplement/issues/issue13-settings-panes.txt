@@ -1,0 +1,4 @@
+$ osascript System Settings panes attempt
+osascript: OpenScripting.framework - scripting addition "/Library/ScriptingAdditions/instantspaces.osax" cannot be used with the current OS because it has no OSAXHandlers entry in its Info.plist.
+
+[attempt done - may need automation permission]

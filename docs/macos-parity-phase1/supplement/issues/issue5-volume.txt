@@ -1,0 +1,6 @@
+$ osascript -e "get volume settings"
+osascript: OpenScripting.framework - scripting addition "/Library/ScriptingAdditions/instantspaces.osax" cannot be used with the current OS because it has no OSAXHandlers entry in its Info.plist.
+output volume:0, input volume:75, alert volume:100, output muted:true
+$ osascript -e "get output volume of (get volume settings)"
+osascript: OpenScripting.framework - scripting addition "/Library/ScriptingAdditions/instantspaces.osax" cannot be used with the current OS because it has no OSAXHandlers entry in its Info.plist.
+output volume:0, input volume:75, alert volume:100, output muted:true

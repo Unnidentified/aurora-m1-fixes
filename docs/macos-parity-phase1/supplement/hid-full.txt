@@ -1,0 +1,143 @@
+Trackpad/HID scalar properties (ioreg-trackpad) + device inventory counts
+
+ActuationSupported = Yes
+ApplePreferenceCapability = 2
+ApplePreferenceIdentifier = "com.apple.AppleMultitouchTrackpad"
+BuildAMDWithMTInit = Yes
+CountryCode = 0, 0
+DoReportIntervalHack = Yes
+Endianness = 1
+EnumerationReason = 3
+EnumerationReasonString = "Z2Init"
+ForceSupported = Yes
+HIDDisallowRemappingOfPrimaryClick = Yes
+HIDPointerAccelerationType = "HIDTrackpadAcceleration", "HIDTrackpadAcceleration"
+HIDPointerButtonCount = 3
+HIDPointerReportRate = 120
+HIDPointerResolution = 26214400, 26214400
+HIDRMDeviceState = "Allowed"
+HIDScrollAccelerationType = "HIDTrackpadScrollAcceleration", "HIDTrackpadScrollAcceleration"
+HIDScrollResolution = 26214400, 26214400
+HIDScrollResolutionX = 26214400
+HIDScrollResolutionY = 26214400
+HIDScrollResolutionZ = 26214400
+HIDServiceSupport = No, Yes
+HSTouchHIDService = Yes
+InterfaceAvailableOnDeviceReadyNotification = Yes
+LocationID = 51, 51
+MTEventSource = Yes
+MTHIDDevice = Yes
+MTPowerStatsDisable = No
+Manufacturer = "Apple Inc.", "Apple Inc."
+PrimaryUsage = 2
+PrimaryUsagePage = 1
+Product = "Apple Internal Keyboard / Trackpad", "Apple Internal Keyboard / Trackpad"
+ProductID = 834, 834
+ReportInterval = 8000, 8000
+ResetCount = 0
+SensorPropertySupported = 0
+StandardType = 0
+SupportedHIDEventMask = 131072
+SupportsGestureScrolling = Yes
+SupportsSilentClick = No
+TrackpadEmbedded = Yes
+TrackpadFourFingerGestures = Yes
+TrackpadMomentumScroll = Yes
+TrackpadSecondaryClickCorners = Yes
+TrackpadThreeFingerDrag = Yes
+Transport = "SPI", "SPI"
+UseProviderWorkLoop = Yes
+VendorID = 1452, 1452
+VendorIDSource = 0, 0
+VersionNumber = 850, 850
+bcdVersion = 1332
+
+DefaultMultitouchProperties:
+  HIDScrollAccelerationType = "HIDTrackpadScrollAcceleration"
+  SupportsGestureScrolling = Yes
+  parser-type = 1000
+  HIDScrollResolutionX = 26214400
+  HSTouchHIDService = Yes
+  HIDScrollResolutionY = 26214400
+  HIDScrollAccelerationTable = <000080005553422a000700000000000100010000000100000000200000100000713b00004ce300030000000760000004c000000e80000006f14a0017e95e000957820023105a000b67a1002c117b000d8dd40034dd3a000f7e9a003bd0b8001258a000465d3500150000004ed9d80017c0000055caed001ab3e5005b6150001d9000005ed2aa0020bef9006120cb00242d7b006275ef0027b0000063465f0000800000130000713b0000567f000100000002e000000200000009600000030000001200000004c0000020c000000680000030800000086a790041fdb6000aedb50057866e000d01d8006b3d39000efd7f008104700010cb980091d456001268b9009edd500013e73f00a8a40a001702e700b67d92001a2ddc00c0444e001d58d000c5f83a0020df9200cadb980024386e00ceee650027a09700d230a30000b00000140000713b0000614e0000c0000001c000000100000003600000020000000c2000000300000016e0000004c0000029c00000064000003ac0000007ce82004fece7000a0580006a3cae000beb9f0084c0a4000d910b009f47e1000f38c800b5836f0010fe4f00c6a6c40012cd5100d478230015ea6600e4cac70019a15600f2a166001d42bf00fb7d7c00210b820101697400244b6d010552880027a00001082b8c0000e00000140000713b00006d770000c0000001e000000100000003e00000020000000e800000030000001c40000004c0000034000000060000004740000007378c005cbee1000900000080c000000a800000a18000000bcfb200bd4ed4000d35c900da7629000efb4f00f285e200112eee010925a20015250f011f57c400193f68012cd12a001d0a1901350ac60020f3e5013a711e00244011013dd77600279f560140c1d60000500000130000713b00004bb00001000000026000000200000006e00000030000000c60000004c000001700000006c000002400000009000000320000000b3d6e00416780000d704f0050c1a1000fac4d006049330011a81d006e4d4c00134fd60077d5900014d07e007edba300177a1d0086d85d001a8287008e9fa5001d89e90093be790020dff200975c5b00243b4200998bbd0027a038009a71d70001000000150000713b0000567f0000c00000022000000100000004800000018000000a8000000200000011a00000030000002180000004c000003e80000005c000005440000006c000006b000000080000008c40000009000000a98000000a400000cac000000bc00000f4c000000dc000012400000010000001449fd200144000015e3dcc00190000016ebb18001cd0000173efc00020e00001786fc000242000017a6fc00027a000017c2468>
+  HIDScrollResolutionZ = 26214400
+  MTPowerStatsDisable = No
+  SupportsSilentClick = No
+  HIDAccelCurves = ({"HIDAccelGainLinear"=65536
+  HIDAccelTangentSpeedLinear = 484966
+  HIDAccelTangentSpeedParabolicRoot = 1376256
+  HIDAccelIndex = 0
+
+MultitouchPreferences:
+  TrackpadPinch = 1
+  TrackpadFourFingerVertSwipeGesture = 2
+  ActuateDetents = 1
+  FirstClickThreshold = 1
+  SecondClickThreshold = 1
+  TrackpadFourFingerPinchGesture = 2
+  TrackpadHorizScroll = Yes
+  TrackpadMomentumScroll = Yes
+  TrackpadRotate = 1
+  TrackpadThreeFingerHorizSwipeGesture = 2
+  Clicking = 0
+  TrackpadThreeFingerTapGesture = 0
+  TrackpadTwoFingerDoubleTapGesture = 1
+  TrackpadScroll = Yes
+  DragLock = 0
+  TrackpadFiveFingerPinchGesture = 2
+  ForceSuppressed = No
+  TrackpadThreeFingerVertSwipeGesture = 2
+  TrackpadTwoFingerFromRightEdgeSwipeGesture = 3
+  Dragging = 0
+  TrackpadCornerSecondaryClick = 0
+  TrackpadRightClick = Yes
+  TrackpadFourFingerHorizSwipeGesture = 2
+  TrackpadThreeFingerDrag = No
+
+ApplePreferencesDefaultPreferences:
+  TrackpadPinch = 1
+  TrackpadFourFingerVertSwipeGesture = 2
+  ActuateDetents = 1
+  FirstClickThreshold = 1
+  SecondClickThreshold = 1
+  TrackpadFourFingerPinchGesture = 2
+  TrackpadHorizScroll = Yes
+  TrackpadMomentumScroll = Yes
+  TrackpadRotate = 1
+  TrackpadThreeFingerHorizSwipeGesture = 2
+  Clicking = 0
+  TrackpadThreeFingerTapGesture = 0
+  TrackpadTwoFingerDoubleTapGesture = 1
+  TrackpadScroll = Yes
+  DragLock = 0
+  TrackpadFiveFingerPinchGesture = 2
+  ForceSuppressed = No
+  TrackpadThreeFingerVertSwipeGesture = 2
+  TrackpadTwoFingerFromRightEdgeSwipeGesture = 3
+  Dragging = 0
+  TrackpadCornerSecondaryClick = 0
+  TrackpadRightClick = Yes
+  TrackpadFourFingerHorizSwipeGesture = 2
+  TrackpadThreeFingerDrag = No
+
+HIDPointerAccelerationTable: 771 bytes; first words BE: 0x00008000, 0x5553422a, 0x00070000, 0x00000002, 0x00040000, 0x00040000, 0x00100000, 0x00100000, 0x00002000, 0x000d0000
+
+HIDScrollAccelerationTable: 980 bytes; first words BE: 0x00008000, 0x5553422a, 0x00070000, 0x00000001, 0x00010000, 0x00010000, 0x00002000, 0x00100000, 0x713b0000, 0x4ce30003
+
+hidutil classes:
+ 162  AppleSMCKeysEndpoint
+   8  AppleSPUHIDDevice
+   6  AppleSPUHIDDriver
+   5  AppleHIDTransportHIDDevice
+   1  AppleMultitouchDevice
+   1  AppleMesaShim
+   1  AppleUserHIDEventService
+   1  AppleANS3CGv2Controller
+   1  AppleDeviceManagementHIDEventService
+   1  AppleHIDKeyboardEventDriverV2
+   1  IOHIDSystem
+   1  AppleM68Buttons
+   1  AppleSPUVD6286
+   1  AppleCS42L84Mikey
+   1  IOHIDUserDevice
+   1  AppleBTM

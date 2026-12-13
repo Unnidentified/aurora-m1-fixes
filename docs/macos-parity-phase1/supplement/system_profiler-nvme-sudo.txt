@@ -1,0 +1,65 @@
+$ sudo system_profiler SPNVMeDataType
+NVMExpress:
+
+    Apple SSD Controller:
+
+        APPLE SSD AP0512R:
+
+          Capacity: 500.28 GB (500,277,792,768 bytes)
+          TRIM Support: Yes
+          Model: APPLE SSD AP0512R
+          Revision: 591.40.3
+          Serial Number: REDACTED
+          Detachable Drive: No
+          BSD Name: disk0
+          Partition Map Type: GPT (GUID Partition Table)
+          Removable Media: No
+          S.M.A.R.T. status: Verified
+          Volumes:
+            iSCPreboot:
+              Capacity: 524.3 MB (524,288,000 bytes)
+              BSD Name: disk0s1
+              Content: Apple_APFS_ISC
+            Macintosh HD:
+              Capacity: 414.39 GB (414,385,786,880 bytes)
+              BSD Name: disk0s2
+              Content: Apple_APFS
+            Aurora Fedora Remix - Data:
+              Capacity: 2.5 GB (2,499,805,184 bytes)
+              BSD Name: disk0s3
+              Content: Apple_APFS
+            EFI - AUROR:
+              Capacity: 524.3 MB (524,288,000 bytes)
+              File System: MS-DOS FAT32
+              BSD Name: disk0s4
+              Content: EFI
+              Volume UUID: C1B065A8-9624-35A4-AB07-F164D67CB79E
+            disk0s5:
+              Capacity: 1.07 GB (1,073,741,824 bytes)
+              BSD Name: disk0s5
+              Content: Linux Filesystem
+            disk0s6:
+              Capacity: 75.9 GB (75,901,173,760 bytes)
+              BSD Name: disk0s6
+              Content: Linux Filesystem
+            Recovery:
+              Capacity: 5.37 GB (5,368,664,064 bytes)
+              BSD Name: disk0s7
+              Content: Apple_APFS_Recovery
+
+$ sudo system_profiler SPiBridgeDataType (re-confirm)
+Controller:
+
+      Model Identifier: MacBookPro18,3
+      Firmware Version: mBoot-20457.60.65.0.1
+      Boot UUID: REDACTED
+      Boot Policy:  
+        Secure Boot: Permissive Security
+        System Integrity Protection: Disabled
+        Signed System Volume: Enabled
+        Kernel CTRR: Disabled
+        Boot Arguments Filtering: Disabled
+        Allow All Kernel Extensions: Yes
+        User Approved Privileged MDM Operations: No
+        DEP Approved Privileged MDM Operations: No
+
