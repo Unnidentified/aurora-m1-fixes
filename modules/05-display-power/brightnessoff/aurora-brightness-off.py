@@ -79,9 +79,42 @@ def discover_output():
     return "eDP-1"
 
 
+def is_gnome():
+    return "gnome" in os.environ.get("XDG_CURRENT_DESKTOP", "").lower()
+
+
+def set_panel_power(power_on, output_name):
+    if is_gnome():
+        mode = "<int32 0>" if power_on else "<int32 1>"
+        result = subprocess.run(
+            [
+                "gdbus",
+                "call",
+                "--session",
+                "--dest",
+                "org.gnome.Mutter.DisplayConfig",
+                "--object-path",
+                "/org/gnome/Mutter/DisplayConfig",
+                "--method",
+                "org.freedesktop.DBus.Properties.Set",
+                "org.gnome.Mutter.DisplayConfig",
+                "PowerSaveMode",
+                mode,
+            ],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        if result.returncode != 0:
+            log(f"Mutter PowerSaveMode={mode} failed: {result.stderr.strip()}")
+            return False
+        return True
+    return run_dpms("on" if power_on else "off", output_name)
+
+
 def main():
     ensure_wayland_display()
-    output_name = discover_output()
+    output_name = "Mutter-eDP" if is_gnome() else discover_output()
     # Start from the compositor's current power state if we can read it.
     off_by_us = False
     log(f"watching brightness, output {output_name}")
@@ -96,11 +129,11 @@ def main():
             continue
 
         if brightness == 0 and not off_by_us:
-            if run_dpms("off", output_name):
+            if set_panel_power(False, output_name):
                 off_by_us = True
                 log(f"brightness 0, output {output_name} power off")
         elif brightness > 0 and off_by_us:
-            if run_dpms("on", output_name):
+            if set_panel_power(True, output_name):
                 off_by_us = False
                 log(f"brightness {brightness}, output {output_name} power on")
 

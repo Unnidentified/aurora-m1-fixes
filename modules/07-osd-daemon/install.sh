@@ -89,6 +89,7 @@ fi
   echo "After=graphical-session.target"
   echo ""
   echo "[Service]"
+  echo "ExecCondition=/bin/sh -c 'case \"\${XDG_CURRENT_DESKTOP:-}\" in *[Bb]udgie*) exit 0;; *) exit 1;; esac'"
   echo "ExecStart=%h/.local/bin/aurora-budgie-daemon-launch.sh"
   echo "Environment=LD_LIBRARY_PATH=$lib_dir"
   echo "Environment=XDG_SESSION_TYPE=wayland"
