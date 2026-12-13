@@ -1,0 +1,11 @@
+[Unit]
+Description=Panel fully off at brightness zero (apple-panel-bl DAC clamp workaround)
+After=graphical-session.target
+
+[Service]
+ExecStart=%h/.local/bin/aurora-brightness-off.py
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=default.target
