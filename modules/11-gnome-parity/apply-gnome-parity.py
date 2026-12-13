@@ -26,6 +26,7 @@ DISABLED_EXTENSIONS = [
 LOCAL_EXTENSIONS = [
     "aurora-cmd-clipboard@aurorasilicon.org",
     "aurora-workspaces@aurorasilicon.org",
+    "aurora-panel-tweaks@aurorasilicon.org",
 ]
 
 BUDGIE_HIDE_DESKTOPS = [
@@ -59,6 +60,20 @@ def hide_budgie_desktop_entries():
         with open(dst, "w", encoding="utf-8") as handle:
             handle.write("\n".join(lines) + "\n")
         print(f"==> Hid {name} outside Budgie via {dst}")
+
+
+def ensure_t3code_wmclass():
+    path = os.path.expanduser("~/.local/share/applications/t3code.desktop")
+    if not os.path.exists(path):
+        return
+    with open(path, "r", encoding="utf-8") as handle:
+        lines = handle.read().splitlines()
+    if any(line.startswith("StartupWMClass=") for line in lines):
+        return
+    lines.append("StartupWMClass=com.t3tools.T3Code")
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write("\n".join(lines) + "\n")
+    print(f"==> Added StartupWMClass=com.t3tools.T3Code to {path}")
 
 
 def gnome_major_version():
@@ -123,6 +138,7 @@ def main():
         print(f"==> Installed {dst}")
 
     hide_budgie_desktop_entries()
+    ensure_t3code_wmclass()
 
     dtp_schemas = os.path.join(ext_dir, "dash-to-panel@jderose9.github.com", "schemas")
 
@@ -156,7 +172,8 @@ def main():
     gset("org.gnome.desktop.peripherals.touchpad", "disable-while-typing", "true")
 
     # Shell extensions, pinned apps & workspace/overlay parity
-    gset("org.gnome.mutter", "overlay-key", "''")
+    gset("org.gnome.mutter", "overlay-key", "'Control_L'")
+    gset("org.gnome.mutter", "locate-pointer-key", "''")
     gset("org.gnome.mutter", "dynamic-workspaces", "false")
     gset("org.gnome.desktop.wm.preferences", "num-workspaces", "4")
     gset("org.gnome.shell", "favorite-apps", repr(FAVORITE_APPS))

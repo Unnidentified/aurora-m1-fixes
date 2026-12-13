@@ -118,7 +118,7 @@ export default class AuroraCmdClipboardExtension extends Extension {
 
     _isSuperPressed() {
         const [, , mods] = global.get_pointer();
-        return (mods & Clutter.ModifierType.SUPER_MASK) !== 0;
+        return (mods & (Clutter.ModifierType.SUPER_MASK | Clutter.ModifierType.MOD4_MASK)) !== 0;
     }
 
     _sendShortcut(keyCode) {
