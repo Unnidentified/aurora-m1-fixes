@@ -29,14 +29,22 @@ if [ ! -f "$build_dir/build.ninja" ]; then
 fi
 ninja -C "$build_dir" src/daemon/budgie-daemon
 
-mkdir -p "$HOME/.local/bin" "$lib_dir" "$(dirname "$schema_dest")" "$(dirname "$desktop_dest")"
+mkdir -p "$HOME/.local/bin" "$lib_dir" "$(dirname "$schema_dest")" "$(dirname "$desktop_dest")" \
+  "$HOME/.config/systemd/user"
+# Stop any running copy first: cp cannot overwrite a running executable.
+systemctl --user stop aurora-budgie-daemon.service 2>/dev/null || true
+pkill -x budgie-daemon || true
+sleep 1
 cp "$build_dir/src/daemon/budgie-daemon" "$bin_dest"
 cp "$build_dir/subprojects/gvc/libgvc.so" "$lib_dir/libgvc.so"
 cp "$src_dir/src/daemon/org.buddiesofbudgie.budgie-daemon.gschema.xml" "$schema_dest"
 glib-compile-schemas "$HOME/.local/share/glib-2.0/schemas"
 
 # Desktop override: keep the nocapsosd preload from install.sh there, add the
-# local libgvc path and point Exec at the patched daemon.
+# local libgvc path and point Exec at the patched daemon. Hidden=true stops
+# the session autostarting a second copy; the systemd user service below
+# owns the daemon instead (a manually launched daemon dies with the cgroup
+# that launched it, taking swayidle and the wallpaper with it).
 {
   echo "[Desktop Entry]"
   echo "Type=Application"
@@ -50,11 +58,30 @@ glib-compile-schemas "$HOME/.local/share/glib-2.0/schemas"
   echo "X-GNOME-Autostart-Notify=true"
   echo "X-GNOME-Autostart-Phase=Desktop"
   echo "OnlyShowIn=Budgie"
+  echo "Hidden=true"
 } > "$desktop_dest"
+
+{
+  echo "[Unit]"
+  echo "Description=Budgie daemon (patched, show-osd toggle) with auto-restart"
+  echo "After=graphical-session.target"
+  echo ""
+  echo "[Service]"
+  echo "ExecStart=/bin/sh -c 'export WAYLAND_DISPLAY=\$(for s in /run/user/1000/wayland-*; do case \"\$s\" in *.lock) continue;; esac; basename \"\$s\"; break; done); exec $bin_dest'"
+  echo "Environment=LD_PRELOAD=$HOME/.local/lib/nocapsosd.so"
+  echo "Environment=LD_LIBRARY_PATH=$lib_dir"
+  echo "Environment=XDG_SESSION_TYPE=wayland"
+  echo "Restart=always"
+  echo "RestartSec=2"
+  echo ""
+  echo "[Install]"
+  echo "WantedBy=default.target"
+} > "$HOME/.config/systemd/user/aurora-budgie-daemon.service"
 
 gsettings set org.buddiesofbudgie.budgie-daemon show-osd false
 
-echo "Patched daemon installed, show-osd=false set."
-echo "Restart it with: kill \$(pgrep -x budgie-daemon)"
-echo "If the session does not respawn it within a few seconds, launch it with:"
-echo "  setsid nohup env LD_PRELOAD=$HOME/.local/lib/nocapsosd.so LD_LIBRARY_PATH=$lib_dir $bin_dest >/tmp/budgie-daemon.log 2>&1 &"
+systemctl --user daemon-reload
+systemctl --user enable --now aurora-budgie-daemon.service
+
+echo "Patched daemon installed as aurora-budgie-daemon.service, show-osd=false set."
+systemctl --user --no-pager status aurora-budgie-daemon.service | head -n 6
