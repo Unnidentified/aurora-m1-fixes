@@ -1,0 +1,48 @@
+From 9ab7645c7a7fb9bebd1efd10af13c808a7e76c0c Mon Sep 17 00:00:00 2001
+From: Unnidentified <107312024+Unnidentified@users.noreply.github.com>
+Date: Sun, 13 Dec 2026 10:32:34 +0100
+Subject: [PATCH] icon-tasklist: reload icons on theme change
+
+In addition to the GtkSettings notify handler from the previous commit, listen for GtkIconTheme::changed and refresh all buttons (deferred to idle, since changed can fire while buttons are still being added at startup). This covers theme resource changes that land without a settings notify, for example when the icon theme becomes available only after the panel has loaded its icons.
+
+Assisted-by: Muse:muse-ember-1.1
+Signed-off-by: Unnidentified <107312024+Unnidentified@users.noreply.github.com>
+---
+ .../icon-tasklist/IconTasklistApplet.vala     | 21 +++++++++++++++++++
+ 1 file changed, 21 insertions(+)
+
+diff --git a/src/panel/applets/icon-tasklist/IconTasklistApplet.vala b/src/panel/applets/icon-tasklist/IconTasklistApplet.vala
+index d93b5b9..e7156da 100644
+--- a/src/panel/applets/icon-tasklist/IconTasklistApplet.vala
++++ b/src/panel/applets/icon-tasklist/IconTasklistApplet.vala
+@@ -108,6 +108,27 @@ public class IconTasklistApplet : Budgie.Applet {
+ 			this.update_buttons();
+ 		});
+ 
++		/*
++		 * Reload icons when icon theme resources change. GtkIconTheme
++		 * emits "changed" both when the theme name changes and when
++		 * theme resources are (re)loaded, which covers changes that
++		 * land without a GtkSettings notify, e.g. the icon theme
++		 * becoming available only after the panel has already loaded
++		 * its icons at startup.
++		 */
++		Gtk.IconTheme.get_default().changed.connect(() => {
++			/*
++			 * Defer to idle: "changed" can fire while buttons are
++			 * still being added to the layout at startup, and
++			 * update_buttons() assumes every button already has a
++			 * parent wrapper.
++			 */
++			Idle.add(() => {
++				this.update_buttons();
++				return false;
++			});
++		});
++
+ 		Idle.add(() => {
+ 			this.rebuild_items();
+ 			return false;
+-- 
+2.56.1
+
