@@ -1,0 +1,61 @@
+Gesture-related keys by source (key = value):
+
+## user defaults com.apple.AppleMultitouchTrackpad
+  TrackpadFiveFingerPinchGesture = 2;
+  TrackpadFourFingerHorizSwipeGesture = 2;
+  TrackpadFourFingerPinchGesture = 2;
+  TrackpadFourFingerVertSwipeGesture = 2;
+  TrackpadThreeFingerHorizSwipeGesture = 2;
+  TrackpadThreeFingerTapGesture = 2;
+  TrackpadThreeFingerVertSwipeGesture = 2;
+  TrackpadTwoFingerDoubleTapGesture = 1;
+  TrackpadTwoFingerFromRightEdgeSwipeGesture = 3;
+
+## ioreg-trackpad (driver dicts+scalars)
+  SupportsGestureScrolling = Yes
+  TrackpadFiveFingerPinchGesture = 2
+  TrackpadFourFingerGestures = Yes
+  TrackpadFourFingerHorizSwipeGesture = 2
+  TrackpadFourFingerPinchGesture = 2
+  TrackpadFourFingerVertSwipeGesture = 2
+  TrackpadThreeFingerHorizSwipeGesture = 2
+  TrackpadThreeFingerTapGesture = 0
+  TrackpadThreeFingerVertSwipeGesture = 2
+  TrackpadTwoFingerDoubleTapGesture = 1
+  TrackpadTwoFingerFromRightEdgeSwipeGesture = 3
+
+## ioreg-hid-devices
+  FlipLeftAndRightEdgeGestures = No
+  MTGestureConfiguration = {
+  MTGestureConfigurationOverride = {
+  MouseOneFingerDoubleTapGesture = 0
+  MouseTwoFingerDoubleTapGesture = 3
+  MouseTwoFingerHorizSwipeGesture = 2
+  SupportsGestureScrolling = Yes
+  TrackpadFiveFingerPinchGesture = 2
+  TrackpadFourFingerGestures = Yes
+  TrackpadFourFingerHorizSwipeGesture = 2
+  TrackpadFourFingerPinchGesture = 2
+  TrackpadFourFingerVertSwipeGesture = 2
+  TrackpadThreeFingerHorizSwipeGesture = 2
+  TrackpadThreeFingerTapGesture = 2
+  TrackpadThreeFingerVertSwipeGesture = 2
+  TrackpadTwoFingerDoubleTapGesture = 1
+  TrackpadTwoFingerFromRightEdgeSwipeGesture = 3
+
+## SMC dump HIDEventServiceProperties
+  FlipLeftAndRightEdgeGestures = No
+  MTGestureConfiguration = {
+  MTGestureConfigurationOverride = {
+  MouseOneFingerDoubleTapGesture = 0
+  MouseTwoFingerDoubleTapGesture = 3
+  MouseTwoFingerHorizSwipeGesture = 2
+  TrackpadFiveFingerPinchGesture = 2
+  TrackpadFourFingerHorizSwipeGesture = 2
+  TrackpadFourFingerPinchGesture = 2
+  TrackpadFourFingerVertSwipeGesture = 2
+  TrackpadThreeFingerHorizSwipeGesture = 2
+  TrackpadThreeFingerTapGesture = 2
+  TrackpadThreeFingerVertSwipeGesture = 2
+  TrackpadTwoFingerDoubleTapGesture = 1
+  TrackpadTwoFingerFromRightEdgeSwipeGesture = 3

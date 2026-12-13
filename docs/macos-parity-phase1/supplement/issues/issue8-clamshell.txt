@@ -1,0 +1,2 @@
+$ ioreg -r -c AppleClamshell -l -w0 (head 200)
+[exit 0]

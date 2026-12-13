@@ -1,0 +1,151 @@
+$ ioreg -r -n IOPMrootDomain -l -w0 (head 150)
++-o IOPMrootDomain  <class IOPMrootDomain, id 0x100000262, registered, matched, active, busy 0 (325 ms), retain 174>
+  | {
+  |   "Wake Type" = "UserActivity Assertion"
+  |   "IOPMUserTriggeredFullWake" = Yes
+  |   "Supported Features" = {"WakeByCalendarDate"=32964615,"MaintenanceWakeCalendarDate"=33030151,"SleepServiceWakeCalendarKey"=33095687,"PowerByCalendarDate"=33161223,"PowerRelativeToShutdown"=33292295,"WakeOnMagicPacket"=33357831,"WakeRelativeToSleep"=33226759,"AdaptiveDimming"=32899079,"Hibernation"=32833543}
+  |   "IOPreviewBuffer" = ({"address"=0,"length"=23855104})
+  |   "DriverPMAssertionsDetailed" = ({"Assertions"=1,"ModifiedTime"=7718525035182685060,"Owner"="com.apple.pci.hostBridge.preventSleep","RegistryEntryID"=0,"CreatedTime"=0,"Level"=0,"ID"=500},{"Assertions"=1,"ModifiedTime"=7718511914057442330,"Owner"="com.apple.pci.hostBridge.preventSleep","RegistryEntryID"=0,"CreatedTime"=0,"Level"=0,"ID"=501},{"Assertions"=1,"ModifiedTime"=7718511914057462055,"Owner"="com.apple.pci.hostBridge.preventSleep","RegistryEntryID"=0,"CreatedTime"=0,"Level"=0,"ID"=502},{"Assertions"=1,"ModifiedTime"=7718511914057445789,"Owner"="com.apple.pci.hostBridge.preventSleep","RegistryEntryID"=0,"CreatedTime"=0,"Level"=0,"ID"=503},{"Assertions"=1,"ModifiedTime"=0,"Owner"="AppleHPMARMI2C","RegistryEntryID"=4294968460,"CreatedTime"=0,"Level"=0,"ID"=504},{"Assertions"=1,"ModifiedTime"=0,"Owner"="AppleHPMARMI2C","RegistryEntryID"=4294968461,"CreatedTime"=0,"Level"=0,"ID"=505},{"Assertions"=1,"ModifiedTime"=0,"Owner"="AppleHPMARMI2C","RegistryEntryID"=4294968457,"CreatedTime"=0,"Level"=0,"ID"=506},{"Assertions"=1,"ModifiedTime"=0,"Owner"="AppleHPMARMI2C","RegistryEntryID"=4294968463,"CreatedTime"=0,"Level"=0,"ID"=507},{"Assertions"=32,"ModifiedTime"=0,"Owner"="acio2","RegistryEntryID"=4294968036,"CreatedTime"=0,"Level"=0,"ID"=547},{"Assertions"=32,"ModifiedTime"=0,"Owner"="acio0","RegistryEntryID"=4294968021,"CreatedTime"=0,"Level"=0,"ID"=548},{"Assertions"=1,"ModifiedTime"=0,"Owner"="IOThunderboltControllerType5","RegistryEntryID"=4294969342,"CreatedTime"=0,"Level"=0,"ID"=549},{"Assertions"=32,"ModifiedTime"=0,"Owner"="acio1","RegistryEntryID"=4294968027,"CreatedTime"=0,"Level"=0,"ID"=550},{"Assertions"=1,"ModifiedTime"=0,"Owner"="IOThunderboltControllerType5","RegistryEntryID"=4294969360,"CreatedTime"=0,"Level"=0,"ID"=551},{"Assertions"=1,"ModifiedTime"=0,"Owner"="IOThunderboltControllerType5","RegistryEntryID"=4294969385,"CreatedTime"=0,"Level"=0,"ID"=552})
+  |   "IOHibernateState" = <00000000>
+  |   "IOPowerManagement" = {"ChildrenPowerState"=0,"DevicePowerState"=4,"CurrentPowerState"=4,"CapabilityFlags"=2,"MaxPowerState"=4}
+  |   "Standby Enabled" = Yes
+  |   "IOPMSystemSleepType" = 7
+  |   "IOAppPowerStateInterest" = "IOCommand is not serializable"
+  |   "System Capabilities" = 15
+  |   "BootSessionUUID" = "REDACTED"
+  |   "IOUserClientClass" = "RootDomainUserClient"
+  |   "Hibernate Mode" = 0
+  |   "Last Sleep Reason" = "Maintenance Sleep"
+  |   "AppleClamshellCausesSleep" = No
+  |   "AppleClamshellState" = No
+  |   "SleepDisabled" = No
+  |   "DestroyFVKeyOnStandby" = No
+  |   "SystemPowerProfileOverrideDict" = {}
+  |   "DriverPMAssertions" = 0
+  |   "IOPMSystemSleepParameters" = <02000000070000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000>
+  |   "Hibernate File Min" = 2147483648
+  |   "IOPMUserIsActive" = Yes
+  |   "IOPriorityPowerStateInterest" = "IOCommand is not serializable"
+  |   "IOGeneralInterest" = "IOCommand is not serializable"
+  |   "Wake Reason" = "smc.sysState.Wake(0x70070000) lid SMC.OutboxNotEmpty"
+  |   "SleepWakeUUID" = "9EC3559F-2A55-4474-B299-329628CA681A"
+  |   "IOSleepSupported" = Yes
+  | }
+  | 
+  +-o IORootParent  <class IORootParent, id 0x100000263, !registered, !matched, active, busy 0, retain 7>
+  |   {
+  |     "IOPowerManagement" = {"WQ-CheckForWork"=8753,"WQ-ScanEntries"=5277,"CapabilityFlags"=0,"MaxPowerState"=1,"WQ-QueueEmpty"=61,"DevicePowerState"=1,"WQ-NoWorkDone"=247,"ChildrenPowerState"=0,"CurrentPowerState"=1}
+  |   }
+  |   
+  +-o RootDomainUserClient  <class RootDomainUserClient, id 0x100000ad9, !registered, !matched, active, busy 0, retain 5>
+  |   {
+  |     "IOUserClientDefaultLocking" = Yes
+  |     "IOUserClientCreator" = "pid 112, logd"
+  |     "IOUserClientDefaultLockingSingleThreadExternalMethod" = No
+  |     "IOUserClientEntitlements" = No
+  |     "IOUserClientDefaultLockingSetProperties" = Yes
+  |   }
+  |   
+  +-o RootDomainUserClient  <class RootDomainUserClient, id 0x100000ada, !registered, !matched, active, busy 0, retain 5>
+  |   {
+  |     "IOUserClientDefaultLocking" = Yes
+  |     "IOUserClientCreator" = "pid 144, diskarbitrationd"
+  |     "IOUserClientDefaultLockingSingleThreadExternalMethod" = No
+  |     "IOUserClientEntitlements" = No
+  |     "IOUserClientDefaultLockingSetProperties" = Yes
+  |   }
+  |   
+  +-o RootDomainUserClient  <class RootDomainUserClient, id 0x100000adf, !registered, !matched, active, busy 0, retain 5>
+  |   {
+  |     "IOUserClientDefaultLocking" = Yes
+  |     "IOUserClientCreator" = "pid 139, watchdogd"
+  |     "IOUserClientDefaultLockingSingleThreadExternalMethod" = No
+  |     "IOUserClientEntitlements" = No
+  |     "IOUserClientDefaultLockingSetProperties" = Yes
+  |   }
+  |   
+  +-o RootDomainUserClient  <class RootDomainUserClient, id 0x100000ae4, !registered, !matched, active, busy 0, retain 5>
+  |   {
+  |     "IOUserClientDefaultLocking" = Yes
+  |     "IOUserClientCreator" = "pid 153, opendirectoryd"
+  |     "IOUserClientDefaultLockingSingleThreadExternalMethod" = No
+  |     "IOUserClientEntitlements" = No
+  |     "IOUserClientDefaultLockingSetProperties" = Yes
+  |   }
+  |   
+  +-o RootDomainUserClient  <class RootDomainUserClient, id 0x100000aea, !registered, !matched, active, busy 0, retain 5>
+  |   {
+  |     "IOUserClientDefaultLocking" = Yes
+  |     "IOUserClientCreator" = "pid 159, securityd"
+  |     "IOUserClientDefaultLockingSingleThreadExternalMethod" = No
+  |     "IOUserClientEntitlements" = No
+  |     "IOUserClientDefaultLockingSetProperties" = Yes
+  |   }
+  |   
+  +-o RootDomainUserClient  <class RootDomainUserClient, id 0x100000af2, !registered, !matched, active, busy 0, retain 5>
+  |   {
+  |     "IOUserClientDefaultLocking" = Yes
+  |     "IOUserClientCreator" = "pid 128, powerd"
+  |     "IOUserClientDefaultLockingSingleThreadExternalMethod" = No
+  |     "IOUserClientEntitlements" = No
+  |     "IOUserClientDefaultLockingSetProperties" = Yes
+  |   }
+  |   
+  +-o RootDomainUserClient  <class RootDomainUserClient, id 0x100000af3, !registered, !matched, active, busy 0, retain 5>
+  |   {
+  |     "IOUserClientDefaultLocking" = Yes
+  |     "IOUserClientCreator" = "pid 128, powerd"
+  |     "IOUserClientDefaultLockingSingleThreadExternalMethod" = No
+  |     "IOUserClientEntitlements" = No
+  |     "IOUserClientDefaultLockingSetProperties" = Yes
+  |   }
+  |   
+  +-o RootDomainUserClient  <class RootDomainUserClient, id 0x100000af6, !registered, !matched, active, busy 0, retain 5>
+  |   {
+  |     "IOUserClientDefaultLocking" = Yes
+  |     "IOUserClientCreator" = "pid 128, powerd"
+  |     "IOUserClientDefaultLockingSingleThreadExternalMethod" = No
+  |     "IOUserClientEntitlements" = No
+  |     "IOUserClientDefaultLockingSetProperties" = Yes
+  |   }
+  |   
+  +-o RootDomainUserClient  <class RootDomainUserClient, id 0x100000aff, !registered, !matched, active, busy 0, retain 5>
+  |   {
+  |     "IOUserClientDefaultLocking" = Yes
+  |     "IOUserClientCreator" = "pid 158, usbmuxd"
+  |     "IOUserClientDefaultLockingSingleThreadExternalMethod" = No
+  |     "IOUserClientEntitlements" = No
+  |     "IOUserClientDefaultLockingSetProperties" = Yes
+  |   }
+  |   
+  +-o RootDomainUserClient  <class RootDomainUserClient, id 0x100000b0f, !registered, !matched, active, busy 0, retain 5>
+  |   {
+  |     "IOUserClientDefaultLocking" = Yes
+  |     "IOUserClientCreator" = "pid 200, clocksyncd"
+  |     "IOUserClientDefaultLockingSingleThreadExternalMethod" = No
+  |     "IOUserClientEntitlements" = No
+  |     "IOUserClientDefaultLockingSetProperties" = Yes
+  |   }
+  |   
+  +-o RootDomainUserClient  <class RootDomainUserClient, id 0x100000b17, !registered, !matched, active, busy 0, retain 5>
+  |   {
+  |     "IOUserClientDefaultLocking" = Yes
+  |     "IOUserClientCreator" = "pid 115, UserEventAgent"
+  |     "IOUserClientDefaultLockingSingleThreadExternalMethod" = No
+  |     "IOUserClientEntitlements" = No
+  |     "IOUserClientDefaultLockingSetProperties" = Yes
+  |   }
+  |   
+  +-o RootDomainUserClient  <class RootDomainUserClient, id 0x100000b28, !registered, !matched, active, busy 0, retain 5>
+  |   {
+  |     "IOUserClientDefaultLocking" = Yes
+  |     "IOUserClientCreator" = "pid 128, powerd"
+  |     "IOUserClientDefaultLockingSingleThreadExternalMethod" = No
+  |     "IOUserClientEntitlements" = No
+  |     "IOUserClientDefaultLockingSetProperties" = Yes
+  |   }
+  |   
+  +-o RootDomainUserClient  <class RootDomainUserClient, id 0x100000b2a, !registered, !matched, active, busy 0, retain 5>
+  |   {
+  |     "IOUserClientDefaultLocking" = Yes
+  |     "IOUserClientCreator" = "pid 182, WindowServer"

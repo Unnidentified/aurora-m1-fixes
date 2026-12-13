@@ -1,0 +1,15 @@
+$ defaults read com.apple.screensaver
+{
+    tokenRemovalAction = 0;
+}
+$ defaults read com.apple.screensaver -globalDomain 2>&1 | head
+$ defaults -currentHost read com.apple.screensaver
+Error: Domain 'com.apple.screensaver' not found.
+$ defaults read com.apple.loginwindow (head 30)
+{
+    MiniBuddyLaunch = 0;
+    "NSWindow Frame ProcessPanel" = "937 408 370 310 0 0 1512 949 ";
+    TALLogoutReason = "Shut Down";
+    TALLogoutSavesState = 0;
+    oneTimeSSMigrationComplete = 1;
+}

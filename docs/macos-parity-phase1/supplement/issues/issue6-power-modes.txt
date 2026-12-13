@@ -1,0 +1,42 @@
+$ pmset -g schd
+Error: unhandled argument schd
+Usage: pmset <options>
+See pmset(1) for details: 'man pmset'
+$ pmset -g cap
+Capabilities for Battery Power:
+ displaysleep
+ disksleep
+ sleep
+ womp
+ lessbright
+ standby
+ powernap
+ ttyskeepawake
+ hibernatemode
+ hibernatefile
+ tcpkeepalive
+ lowpowermode
+[cap exit above]
+$ pmset -g custom (re-confirm lowpowermode)
+ Sleep On Power Button 1
+ lowpowermode         0
+ standby              1
+ hibernatemode        0
+ powernap             0
+ hibernatefile        /var/vm/sleepimage
+ displaysleep         5
+ networkoversleep     0
+ sleep                1
+ disksleep            10
+ SleepServices        0
+ Sleep On Power Button 1
+ lowpowermode         0
+ standby              1
+ hibernatemode        0
+ powernap             0
+ hibernatefile        /var/vm/sleepimage
+ displaysleep         10
+ networkoversleep     0
+ sleep                1
+ disksleep            10
+ SleepServices        0
