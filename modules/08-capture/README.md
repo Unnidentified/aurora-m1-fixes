@@ -12,6 +12,8 @@ The script copies the Linshot binary and desktop entry from the backup zip folde
 
 Save location and clipboard behavior are Linshot settings inside the binary defaults on this machine (no config files needed beyond the binds).
 
+Old grim binds for the same keys sit ahead of the Linshot binds in rc.xml and shadow them, and the bridge rewrites them back from its in-memory tree. The installer therefore also installs `aurora-screenshot-binds`, a watcher service that strips grim binds after every bridge rewrite (same pattern as the swipe binds). On a fresh install there are no grim binds to strip; the watcher stays as a guard.
+
 ## Depends on
 
 - Module 01 (bridge syncs custom keybindings into labwc rc.xml).

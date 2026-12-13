@@ -58,6 +58,7 @@ Skip this module only if you do not want Budgie. Rollback: `sudo dnf reinstall -
 ## Check
 
 - Login screen offers Budgie Desktop and it opens.
+- Troubleshooting: if the panel and wallpaper stop updating and the journal shows repeated `Timeout was reached` lines from budgie-panel every 25 seconds, check `gvfsd-metadata` CPU (`ps aux | grep gvfsd-metadata`). That daemon can wedge spinning at high CPU and blocks every app asking for file metadata. Fix: `kill -9 <pid>`; systemd restarts a fresh copy within seconds and the panel recovers on its next cycle.
 - Screen is 3476x2256 at 120 Hz, scale 2.0 (`wlr-randr`).
 - Taskbar icons are sharp (not blurry) and stay beige after a theme flip.
 - 3-finger swipe left/right changes workspace.
