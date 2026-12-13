@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.aurora.display" path="/org/aurora/display/">
+    <key name="gamut-correction" type="b">
+      <default>true</default>
+      <summary>Convert sRGB to the panel gamut at scanout</summary>
+      <description>
+        Apply the panel ICC primaries as a 3x3 matrix in the display controller.
+        This gives the whole desktop the same gamut mapping that macOS applies
+        in WindowServer.  Disable to compare with the unmanaged panel.
+      </description>
+    </key>
+    <key name="true-tone-enabled" type="b">
+      <default>true</default>
+      <summary>Adapt the white point to the ambient light sensor</summary>
+    </key>
+    <key name="true-tone-strength" type="d">
+      <default>0.55</default>
+      <range min="0.0" max="1.0"/>
+      <summary>How strongly ambient colour temperature is followed</summary>
+    </key>
+    <key name="ctm-gamma" type="d">
+      <default>2.2</default>
+      <range min="1.0" max="3.0"/>
+      <summary>Display transfer gamma used to convert white balance to linear light</summary>
+    </key>
+    <key name="display-profile" type="s">
+      <default>''</default>
+      <summary>Installed display ICC profile (informational)</summary>
+    </key>
+    <key name="screenshots-srgb" type="b">
+      <default>true</default>
+      <summary>Tag screenshots with the sRGB profile</summary>
+    </key>
+  </schema>
+</schemalist>

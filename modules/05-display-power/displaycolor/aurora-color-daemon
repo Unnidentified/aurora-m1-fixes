@@ -1,0 +1,356 @@
+#!/usr/bin/env python3
+"""aurora-color-daemon
+
+Computes a display colour matrix and hands it to aurora-ctm-helper, which
+programs the DRM CTM on the Apple display controller.  This gives the desktop
+real colour management (sRGB -> panel gamut), Night Light (Budgie/GSettings)
+and a True Tone style ambient white point adaptation using the built-in ALS.
+
+The matrix is applied at scanout, after the compositor has drawn a frame, so
+screenshots remain untouched sRGB and Night Light does not tint them.
+"""
+
+import math
+import os
+import signal
+import socket
+import struct
+import time
+
+import gi
+
+gi.require_version("Gio", "2.0")
+from gi.repository import Gio, GLib  # noqa: E402
+
+SOCKET_PATH = "/run/aurora-ctm/socket"
+MSG_MAGIC = 0x4155544D
+MSG_VERSION = 1
+CMD_SET = 1
+CMD_RESET = 2
+MSG = struct.Struct("<IIII9d")
+REPLY = struct.Struct("<ii")
+
+ALS_ILLUMINANCE = "/sys/bus/iio/devices/iio:device0/in_illuminance_input"
+ALS_COLORTEMP = "/sys/bus/iio/devices/iio:device0/in_colortemp_input"
+
+# Panel primaries and white point from the eDP EDID (Apple Panel fd0b0a06).
+PANEL_PRIMARIES = ((0.6796, 0.3203), (0.2646, 0.6904), (0.1503, 0.0595))
+PANEL_WHITE = (0.3125, 0.3291)
+SRGB_PRIMARIES = ((0.64, 0.33), (0.30, 0.60), (0.15, 0.06))
+SRGB_WHITE = (0.3127, 0.3290)
+
+IDENTITY = (1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0)
+TICK_MS = 2000
+HEARTBEAT_SECONDS = 5.0
+BLEND = 0.30  # exponential fade per tick
+QUANTUM = 4096.0  # keep tiny ALS noise from creating new DRM blobs
+
+
+def inv3(m):
+    a, b, c = m[0]
+    d, e, f = m[1]
+    g, h, i = m[2]
+    det = a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g)
+    if abs(det) < 1e-15:
+        raise ValueError("singular matrix")
+    return (
+        ((e * i - f * h) / det, (c * h - b * i) / det, (b * f - c * e) / det),
+        ((f * g - d * i) / det, (a * i - c * g) / det, (c * d - a * f) / det),
+        ((d * h - e * g) / det, (b * g - a * h) / det, (a * e - b * d) / det),
+    )
+
+
+def mul3(a, b):
+    return tuple(
+        tuple(sum(a[r][k] * b[k][c] for k in range(3)) for c in range(3))
+        for r in range(3)
+    )
+
+
+def xy_to_xyz(x, y):
+    return (x / y, 1.0, (1.0 - x - y) / y)
+
+
+def rgb_to_xyz(primaries, white):
+    columns = tuple(xy_to_xyz(*p) for p in primaries)
+    m = tuple(tuple(columns[c][r] for c in range(3)) for r in range(3))
+    w = xy_to_xyz(*white)
+    inv = inv3(m)
+    s = tuple(sum(inv[r][k] * w[k] for k in range(3)) for r in range(3))
+    return tuple(tuple(m[r][c] * s[c] for c in range(3)) for r in range(3))
+
+
+def make_gamut_matrix():
+    m_srgb = rgb_to_xyz(SRGB_PRIMARIES, SRGB_WHITE)
+    m_panel = rgb_to_xyz(PANEL_PRIMARIES, PANEL_WHITE)
+    m = mul3(inv3(m_panel), m_srgb)
+    # Normalise rows so neutral white stays neutral, and flatten for mul9().
+    rows = []
+    for row in m:
+        total = sum(row)
+        rows.append(tuple(v / total for v in row))
+    return tuple(v for row in rows for v in row)
+
+
+GAMUT_MATRIX = make_gamut_matrix()
+
+
+def cct_xy(kelvin):
+    """Planckian locus chromaticity (Kim et al. approximation)."""
+    t = max(1667.0, min(25000.0, float(kelvin)))
+    if t <= 4000.0:
+        x = -0.2661239e9 / t**3 - 0.2343589e6 / t**2 + 0.8776956e3 / t + 0.179910
+    else:
+        x = -3.0258469e9 / t**3 + 2.1070379e6 / t**2 + 0.2226347e3 / t + 0.240390
+    if t <= 2222.0:
+        y = -1.1063814 * x**3 - 1.34811020 * x**2 + 2.18555832 * x - 0.20219683
+    elif t <= 4000.0:
+        y = -0.9549476 * x**3 - 1.37418593 * x**2 + 2.09137015 * x - 0.16748867
+    else:
+        y = 3.0817580 * x**3 - 5.87338670 * x**2 + 3.75112997 * x - 0.37001483
+    return x, y
+
+
+PANEL_MATRIX = rgb_to_xyz(PANEL_PRIMARIES, PANEL_WHITE)
+
+
+def mulv(matrix, vector):
+    return tuple(sum(matrix[r][k] * vector[k] for k in range(3)) for r in range(3))
+
+
+def wb_multipliers(kelvin, gamma, strength=1.0):
+    """Panel-native channel multipliers for a target white point.
+
+    The iomfb surface colorspace is NATIVE for the internal panel, so the
+    firmware treats the framebuffer as display-referred panel RGB rather
+    than sRGB.  Scaling with sRGB white ratios here produces a magenta/red
+    cast; solving the white point in panel primaries keeps it on the
+    Planckian locus.  The CTM multiplies display-referred values, so the
+    linear-light ratios are encoded with the panel EOTF before being sent.
+    """
+    x, y = cct_xy(kelvin)
+    target = xy_to_xyz(x, y)
+    linear = mulv(inv3(PANEL_MATRIX), target)
+    peak = max(linear)
+    if peak <= 0.0:
+        return (1.0, 1.0, 1.0)
+    linear = [max(0.0, v / peak) for v in linear]
+    encoded = [max(0.0, v) ** (1.0 / max(1.0, gamma)) for v in linear]
+    return tuple(1.0 + (v - 1.0) * max(0.0, min(1.0, strength)) for v in encoded)
+
+
+def diag(rgb):
+    return (rgb[0], 0.0, 0.0, 0.0, rgb[1], 0.0, 0.0, 0.0, rgb[2])
+
+
+def transpose9(m):
+    """Apple's iomfb matrix interface consumes column-major matrices.
+
+    The DRM CTM ioctl uses row-major order, but the DCP firmware copies the
+    3x3 block straight into its own column-major structure.  Sending the
+    transpose here is what keeps white neutral (verified against the live
+    panel: a row-major matrix produces a strong green cast).
+    """
+    return tuple(m[c * 3 + r] for r in range(3) for c in range(3))
+
+
+def mul9(a, b):
+    return tuple(
+        sum(a[r * 3 + k] * b[k * 3 + c] for k in range(3))
+        for r in range(3)
+        for c in range(3)
+    )
+
+
+def quantize(matrix):
+    return tuple(round(v * QUANTUM) / QUANTUM for v in matrix)
+
+
+def read_float(path):
+    try:
+        with open(path, "r", encoding="ascii") as fh:
+            return float(fh.read().strip())
+    except (OSError, ValueError):
+        return None
+
+
+class ColorDaemon:
+    def __init__(self):
+        self.loop = GLib.MainLoop()
+        self.nl = Gio.Settings.new("org.gnome.settings-daemon.plugins.color")
+        self.nl.connect("changed", self._settings_changed)
+        self.aurora = None
+        try:
+            self.aurora = Gio.Settings.new("org.aurora.display")
+            self.aurora.connect("changed", self._settings_changed)
+        except Exception as exc:  # schema missing: use built-in defaults
+            print(f"aurora-color: custom schema unavailable: {exc}", flush=True)
+
+        self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+        self.sock.setblocking(False)
+
+        self.current = IDENTITY
+        self.target = IDENTITY
+        self.ambient_cct = None
+        self.ambient_lux = None
+        self.last_sent = None
+        self.last_sent_time = 0.0
+        self.last_error = None
+        self.dirty = True
+
+        signal.signal(signal.SIGTERM, self._signal)
+        signal.signal(signal.SIGINT, self._signal)
+        GLib.timeout_add(TICK_MS, self._tick)
+        print("aurora-color: started", flush=True)
+
+    def _signal(self, *_args):
+        GLib.idle_add(self._quit)
+
+    def _quit(self):
+        self._send(IDENTITY, force=True, reset=True)
+        self.loop.quit()
+        return GLib.SOURCE_REMOVE
+
+    def _settings_changed(self, _settings, _key):
+        self.dirty = True
+
+    def _aurora_bool(self, key, default):
+        if self.aurora is None:
+            return default
+        try:
+            return self.aurora.get_boolean(key)
+        except Exception:
+            return default
+
+    def _aurora_double(self, key, default):
+        if self.aurora is None:
+            return default
+        try:
+            return self.aurora.get_double(key)
+        except Exception:
+            return default
+
+    def _night_light_active(self):
+        try:
+            if not self.nl.get_boolean("night-light-enabled"):
+                return False
+            now = time.localtime()
+            hour = now.tm_hour + now.tm_min / 60.0 + now.tm_sec / 3600.0
+            if self.nl.get_boolean("night-light-schedule-automatic"):
+                # Fallback schedule when sunrise/sunset is unavailable.
+                return hour >= 18.0 or hour < 6.0
+            start = self.nl.get_double("night-light-schedule-from") % 24.0
+            end = self.nl.get_double("night-light-schedule-to") % 24.0
+            if abs(start - end) < 1e-6:
+                return True
+            if start < end:
+                return start <= hour < end
+            return hour >= start or hour < end
+        except Exception as exc:
+            print(f"aurora-color: night light settings error: {exc}", flush=True)
+            return False
+
+    def _night_light_temp(self):
+        try:
+            return float(self.nl.get_uint("night-light-temperature"))
+        except Exception:
+            return 3476.0
+
+    def _ambient(self):
+        lux = read_float(ALS_ILLUMINANCE)
+        cct = read_float(ALS_COLORTEMP)
+        if lux is not None:
+            if self.ambient_lux is None:
+                self.ambient_lux = lux
+            else:
+                self.ambient_lux += (lux - self.ambient_lux) * 0.25
+        if cct is not None and 1000.0 < cct < 20000.0:
+            if self.ambient_cct is None:
+                self.ambient_cct = cct
+            else:
+                self.ambient_cct += (cct - self.ambient_cct) * 0.20
+        return self.ambient_lux, self.ambient_cct
+
+    def _compute_target(self):
+        gamma = max(1.0, min(3.0, self._aurora_double("ctm-gamma", 2.2)))
+        gamut = self._aurora_bool("gamut-correction", False)
+        true_tone = self._aurora_bool("true-tone-enabled", True)
+        strength = max(0.0, min(1.0, self._aurora_double("true-tone-strength", 0.55)))
+
+        wb = (1.0, 1.0, 1.0)
+        if self._night_light_active():
+            temp = self._night_light_temp()
+            nl = wb_multipliers(temp, gamma)
+            wb = tuple(wb[i] * nl[i] for i in range(3))
+
+        if true_tone:
+            lux, cct = self._ambient()
+            if cct is not None:
+                lux_factor = 1.0
+                if lux is not None:
+                    lux_factor = math.log10(max(0.0, lux) + 1.0) / 2.0
+                    lux_factor = max(0.10, min(1.0, lux_factor))
+                target_cct = 6500.0 + (min(6500.0, max(2000.0, cct)) - 6500.0) * strength * lux_factor
+                target_cct = max(2500.0, min(6500.0, target_cct))
+                tt = wb_multipliers(target_cct, gamma)
+                wb = tuple(wb[i] * tt[i] for i in range(3))
+
+        matrix = diag(wb)
+        if gamut:
+            matrix = mul9(GAMUT_MATRIX, matrix)
+        return matrix
+
+    def _tick(self):
+        self.target = quantize(self._compute_target())
+        if self.dirty:
+            self.target = quantize(self.target)
+            # Settings changed: approach the new target quickly but smoothly.
+            self.current = self.target
+            self.dirty = False
+        else:
+            self.current = tuple(
+                a + (b - a) * BLEND for a, b in zip(self.current, self.target)
+            )
+            if all(abs(a - b) < 0.0005 for a, b in zip(self.current, self.target)):
+                self.current = self.target
+
+        now = time.monotonic()
+        changed = self.last_sent is None or any(
+            abs(a - b) > 0.0008 for a, b in zip(self.current, self.last_sent)
+        )
+        if changed or now - self.last_sent_time >= HEARTBEAT_SECONDS:
+            self._send(transpose9(quantize(self.current)))
+        return GLib.SOURCE_CONTINUE
+
+    def _drain(self):
+        while True:
+            try:
+                self.sock.recv(64)
+            except BlockingIOError:
+                return
+            except OSError:
+                return
+
+    def _send(self, matrix, force=False, reset=False):
+        cmd = CMD_RESET if reset else CMD_SET
+        payload = MSG.pack(MSG_MAGIC, MSG_VERSION, cmd, 0, *matrix)
+        try:
+            self.sock.sendto(payload, SOCKET_PATH)
+            self.last_sent = matrix
+            self.last_sent_time = time.monotonic()
+            self.last_error = None
+            self._drain()
+        except OSError as exc:
+            message = f"{exc.strerror or exc}"
+            if message != self.last_error:
+                print(f"aurora-color: helper unavailable: {message}", flush=True)
+                self.last_error = message
+
+
+def main():
+    daemon = ColorDaemon()
+    daemon.loop.run()
+
+
+if __name__ == "__main__":
+    main()

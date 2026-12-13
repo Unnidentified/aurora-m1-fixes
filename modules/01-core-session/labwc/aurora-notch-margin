@@ -1,0 +1,172 @@
+#!/usr/bin/env python3
+"""Keep labwc's reserved notch margin in sync with the panel mode.
+
+MacBook Pro panels reserve 74 physical pixels at the top for the camera
+housing.  labwc's rc.xml stores that reservation in logical pixels, so the
+value depends on both the selected mode width and the output scale:
+
+    margin = round(74 * mode_width / 3024 / scale)
+
+The script updates or inserts the <margin ... output="eDP-1" /> line in
+place and watches both mode changes and rc.xml rewrites from labwc-bridge.
+"""
+
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+
+RC_XML = os.path.expanduser("~/.config/budgie-desktop/labwc/rc.xml")
+OUTPUT = "eDP-1"
+NATIVE_WIDTH = 3024
+NOTCH_HEIGHT = 74
+
+MARGIN_RE = re.compile(
+    r'(?P<prefix><margin\s+top=")(?P<top>\d+)(?P<middle>"[^>]*?output=")'
+    r'(?P<output>' + re.escape(OUTPUT) + r')(?P<suffix>"\s*/>)'
+)
+
+
+def read_json():
+    try:
+        raw = subprocess.check_output(
+            ["wlr-randr", "--json"], text=True, stderr=subprocess.DEVNULL
+        )
+    except (OSError, subprocess.CalledProcessError) as exc:
+        raise SystemExit(f"aurora-notch-margin: cannot query outputs: {exc}")
+    try:
+        return json.loads(raw)
+    except ValueError as exc:
+        raise SystemExit(f"aurora-notch-margin: invalid wlr-randr output: {exc}")
+
+
+def current_state(data):
+    for output in data:
+        if output.get("name") != OUTPUT or not output.get("enabled"):
+            continue
+        modes = output.get("modes") or []
+        current = next((m for m in modes if m.get("current")), None)
+        if current is None:
+            key = output.get("current_mode")
+            if isinstance(key, dict):
+                current = key
+        if current is None:
+            continue
+        scale = float(output.get("scale") or 1.0)
+        width = int(current.get("width") or NATIVE_WIDTH)
+        return width, scale
+    return None, None
+
+
+def margin_for(width, scale):
+    if width <= 0 or scale <= 0:
+        return NOTCH_HEIGHT
+    return max(0, int(round(NOTCH_HEIGHT * width / NATIVE_WIDTH / scale)))
+
+
+def update_rc_xml(margin, dry_run=False, reload_labwc=False):
+    if not os.path.isfile(RC_XML):
+        print(f"aurora-notch-margin: {RC_XML} not found", file=sys.stderr)
+        return 1
+    with open(RC_XML, "r", encoding="utf-8") as handle:
+        text = handle.read()
+    match = MARGIN_RE.search(text)
+    if match:
+        if int(match.group("top")) == margin:
+            if dry_run:
+                print(f"margin already {margin}")
+            return 0
+        if dry_run:
+            print(f"would set margin {margin}")
+            return 0
+        replacement = (
+            f'{match.group("prefix")}{margin}{match.group("middle")}'
+            f'{match.group("output")}{match.group("suffix")}'
+        )
+        new_text = text[: match.start()] + replacement + text[match.end() :]
+    else:
+        closing = "</labwc_config>"
+        idx = text.rfind(closing)
+        if idx == -1:
+            print("aurora-notch-margin: closing </labwc_config> not found", file=sys.stderr)
+            return 1
+        if dry_run:
+            print(f"would insert margin {margin}")
+            return 0
+        line = f'\t<margin top="{margin}" bottom="0" left="0" right="0" output="{OUTPUT}" />\n'
+        new_text = text[:idx] + line + text[idx:]
+
+    tmp = RC_XML + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as handle:
+        handle.write(new_text)
+    os.replace(tmp, RC_XML)
+    if reload_labwc:
+        subprocess.call(["labwc", "-r"])
+    print(f"aurora-notch-margin: {margin} px")
+    return 0
+
+
+def apply_once(dry_run=False, data=None, reload_labwc=False):
+    data = data if data is not None else read_json()
+    width, scale = current_state(data)
+    if width is None:
+        print("aurora-notch-margin: eDP-1 is not enabled", file=sys.stderr)
+        return 1
+    return update_rc_xml(
+        margin_for(width, scale), dry_run=dry_run, reload_labwc=reload_labwc
+    )
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--watch", action="store_true", help="poll for mode and rc.xml changes")
+    parser.add_argument("--interval", type=float, default=3.0)
+    parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument(
+        "--width", type=int, help="test a mode width without querying the compositor"
+    )
+    parser.add_argument("--scale", type=float, default=2.0)
+    args = parser.parse_args()
+
+    if args.width:
+        return update_rc_xml(margin_for(args.width, args.scale), dry_run=args.dry_run)
+
+    rc = apply_once(dry_run=args.dry_run)
+    if not args.watch or rc != 0:
+        return rc
+
+    last_key = None
+    last_mtime = None
+    try:
+        last_mtime = os.path.getmtime(RC_XML)
+    except OSError:
+        pass
+
+    while True:
+        time.sleep(max(0.5, args.interval))
+        try:
+            mtime = os.path.getmtime(RC_XML)
+        except OSError:
+            mtime = None
+        try:
+            data = read_json()
+            width, scale = current_state(data)
+            key = (width, scale)
+            if width is not None and (key != last_key or mtime != last_mtime):
+                update_rc_xml(
+                    margin_for(width, scale), reload_labwc=(mtime != last_mtime)
+                )
+                last_key = key
+                try:
+                    last_mtime = os.path.getmtime(RC_XML)
+                except OSError:
+                    last_mtime = mtime
+        except SystemExit as exc:
+            print(exc, file=sys.stderr)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,830 @@
+#!/usr/bin/env python3
+"""Aurora display settings.
+
+Resolution, refresh rate, scale, rotation, primary output and Night Light in
+one small GTK app.  Display changes go through Budgie's Outputs service
+(org.buddiesofbudgie.Services.Outputs), which is the supported path on the
+Budgie/labwc desktop.  Night Light controls the same GSettings keys that the
+Aurora colour daemon already watches.
+"""
+
+import os
+import shutil
+import subprocess
+import sys
+
+import gi
+
+gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
+gi.require_version("Gio", "2.0")
+from gi.repository import Gdk, Gio, GLib, Gtk  # noqa: E402
+
+APP_ID = "org.aurora.Displays"
+BUDGIE_BUS = "org.buddiesofbudgie.Services"
+OUTPUTS_PATH = "/org/buddiesofbudgie/Services/Outputs"
+CONFIG_PATH = OUTPUTS_PATH + "/Config"
+OUTPUT_IFACE = "org.buddiesofbudgie.Services.Output"
+CONFIG_IFACE = "org.buddiesofbudgie.Services.Config"
+COLOR_SCHEMA = "org.gnome.settings-daemon.plugins.color"
+NOTCH_HELPER = "/usr/local/bin/aurora-notch-margin"
+
+TRANSFORMS = [
+    (0, "Normal"),
+    (1, "90° clockwise"),
+    (2, "180°"),
+    (3, "270° clockwise"),
+]
+
+CSS = b"""
+window { background: #1e2027; color: #e8eaf0; }
+headerbar { background: #262932; color: #e8eaf0; border-bottom: 1px solid #343845; }
+headerbar .title { font-weight: 700; }
+notebook header { background: #262932; border-color: #343845; }
+notebook tab { padding: 8px 18px; }
+notebook tab:checked { background: #1e2027; }
+label.heading { font-size: 15pt; font-weight: 700; }
+label.subheading { color: #9aa1b0; }
+label.section { font-weight: 700; color: #c7ccda; margin-top: 10px; }
+label.status { color: #9aa1b0; }
+button.apply { background: #4c8dff; color: white; font-weight: 700; padding: 7px 18px; }
+button.apply:hover { background: #5c99ff; }
+.card { background: #262932; border: 1px solid #343845; border-radius: 10px; padding: 16px; }
+"""
+
+
+def available(cmd):
+    return shutil.which(cmd) is not None
+
+
+class ServiceError(RuntimeError):
+    pass
+
+
+class DisplayService:
+    def __init__(self):
+        self.connection = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+        self.config = Gio.DBusProxy.new_sync(
+            self.connection,
+            Gio.DBusProxyFlags.NONE,
+            None,
+            BUDGIE_BUS,
+            CONFIG_PATH,
+            CONFIG_IFACE,
+            None,
+        )
+        self.outputs = Gio.DBusProxy.new_sync(
+            self.connection,
+            Gio.DBusProxyFlags.NONE,
+            None,
+            BUDGIE_BUS,
+            OUTPUTS_PATH,
+            "org.buddiesofbudgie.Services.Outputs",
+            None,
+        )
+
+    def call(self, proxy, method, signature=None, args=None):
+        variant = GLib.Variant(signature, args) if signature else None
+        try:
+            return proxy.call_sync(
+                method, variant, Gio.DBusCallFlags.NONE, 5000, None
+            )
+        except GLib.Error as exc:
+            raise ServiceError(exc.message) from exc
+
+    def output_serials(self):
+        result = self.call(
+            self.outputs,
+            "org.freedesktop.DBus.Properties.GetAll",
+            "(s)",
+            ("org.buddiesofbudgie.Services.Outputs",),
+        )
+        props = result.unpack()[0]
+        return list(props.get("availableOutputs") or [])
+
+    def output_props(self, serial):
+        path = f"{OUTPUTS_PATH}/{serial}"
+        proxy = Gio.DBusProxy.new_sync(
+            self.connection,
+            Gio.DBusProxyFlags.NONE,
+            None,
+            BUDGIE_BUS,
+            path,
+            OUTPUT_IFACE,
+            None,
+        )
+        result = self.call(
+            proxy,
+            "org.freedesktop.DBus.Properties.GetAll",
+            "(s)",
+            (OUTPUT_IFACE,),
+        )
+        return result.unpack()[0]
+
+    def calculate(self):
+        result = self.call(self.config, "CalculateConfiguration")
+        return result.unpack()[0]
+
+    def set_enabled(self, serial, enabled):
+        self.call(self.config, "SetOutputEnabled", "(sb)", (serial, enabled))
+
+    def set_mode(self, serial, width, height, refresh):
+        self.call(
+            self.config,
+            "SetOutputMode",
+            "(siit)",
+            (serial, int(width), int(height), int(refresh)),
+        )
+
+    def set_scale(self, serial, scale):
+        self.call(self.config, "SetOutputScale", "(sd)", (serial, float(scale)))
+
+    def set_transform(self, serial, transform):
+        self.call(
+            self.config,
+            "SetOutputTransform",
+            "(sq)",
+            (serial, int(transform)),
+        )
+
+    def set_primary(self, serial):
+        self.call(self.config, "SetOutputPrimary", "(s)", (serial,))
+
+    def reset(self):
+        self.call(self.config, "ResetConfiguration")
+
+    def apply(self):
+        return bool(self.call(self.config, "ApplyConfiguration").unpack()[0])
+
+    def refresh_all(self):
+        props = {}
+        for serial in self.output_serials():
+            props[serial] = self.output_props(serial)
+        return props
+
+    def close(self):
+        pass
+
+
+def fmt_refresh(refresh):
+    hz = float(refresh) / 1000.0
+    if abs(hz - round(hz)) < 0.01:
+        return f"{int(round(hz))} Hz"
+    return f"{hz:.2f} Hz"
+
+
+class Debouncer:
+    def __init__(self):
+        self.source = None
+
+    def schedule(self, ms, callback):
+        self.cancel()
+        self.source = GLib.timeout_add(ms, self._run, callback)
+
+    def _run(self, callback):
+        self.source = None
+        callback()
+        return GLib.SOURCE_REMOVE
+
+    def cancel(self):
+        if self.source is not None:
+            GLib.source_remove(self.source)
+            self.source = None
+
+
+class OutputPage(Gtk.Box):
+    def __init__(self, app, serial, props, config):
+        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=14)
+        self.app = app
+        self.serial = serial
+        self.props = props
+        self.loading = True
+        self.set_margin_start(18)
+        self.set_margin_end(18)
+        self.set_margin_top(16)
+        self.set_margin_bottom(16)
+
+        self.modes = {}
+        for mode_id, mode in (props.get("modes") or {}).items():
+            _mid, width, height, refresh, preferred = mode
+            self.modes.setdefault((int(width), int(height)), []).append(
+                int(refresh)
+            )
+        for key in self.modes:
+            self.modes[key].sort(reverse=True)
+
+        self.resolutions = sorted(self.modes, reverse=True)
+        current_mode = props.get("currentMode") or (None, 0, 0, 0, False)
+        self.current_width = int(current_mode[1])
+        self.current_height = int(current_mode[2])
+        self.current_refresh = int(current_mode[3])
+        self.current_scale = float(props.get("scale") or 2.0)
+        self.current_transform = int(props.get("transform") or 0)
+        self.current_primary = bool(props.get("primary"))
+        self.current_enabled = bool(props.get("enabled"))
+
+        heading = Gtk.Label(xalign=0)
+        heading.set_markup(
+            f"<b>{GLib.markup_escape_text(str(props.get('model') or serial))}</b>"
+        )
+        heading.get_style_context().add_class("heading")
+        self.pack_start(heading, False, False, 0)
+
+        sub = Gtk.Label(
+            label=str(props.get("description") or props.get("name") or serial),
+            xalign=0,
+        )
+        sub.get_style_context().add_class("subheading")
+        self.pack_start(sub, False, False, 0)
+
+        card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        card.get_style_context().add_class("card")
+        grid = Gtk.Grid(column_spacing=18, row_spacing=12)
+        card.pack_start(grid, False, False, 0)
+
+        row = 0
+        self.enabled_switch = Gtk.Switch()
+        self.enabled_switch.set_active(self.current_enabled)
+        self.enabled_switch.set_halign(Gtk.Align.START)
+        self._add_row(grid, row, "Enabled", self.enabled_switch)
+        row += 1
+
+        self.resolution_combo = Gtk.ComboBoxText()
+        for width, height in self.resolutions:
+            self.resolution_combo.append(
+                f"{width}x{height}", f"{width} × {height}"
+            )
+        current_key = f"{self.current_width}x{self.current_height}"
+        if not self.resolution_combo.set_active_id(current_key):
+            self.resolution_combo.set_active(0)
+        self.resolution_combo.connect("changed", self._resolution_changed)
+        self._add_row(grid, row, "Resolution", self.resolution_combo)
+        row += 1
+
+        self.refresh_combo = Gtk.ComboBoxText()
+        self.refresh_combo.connect("changed", self._refresh_changed)
+        self._add_row(grid, row, "Refresh rate", self.refresh_combo)
+        row += 1
+
+        self.scale_combo = Gtk.ComboBoxText()
+        scales = [1.0, 1.25, 1.5, 1.75, 2.0, 2.25, 2.5, 3.0]
+        if self.current_scale not in scales:
+            scales.append(self.current_scale)
+        for scale in sorted(set(scales)):
+            self.scale_combo.append(str(scale), f"{scale:g}×")
+        self.scale_combo.set_active_id(str(self.current_scale))
+        self._add_row(grid, row, "Scale", self.scale_combo)
+        row += 1
+
+        self.transform_combo = Gtk.ComboBoxText()
+        for value, label in TRANSFORMS:
+            self.transform_combo.append(str(value), label)
+        self.transform_combo.set_active_id(str(self.current_transform))
+        self._add_row(grid, row, "Rotation", self.transform_combo)
+        row += 1
+
+        self.primary_switch = Gtk.Switch()
+        self.primary_switch.set_active(self.current_primary)
+        self.primary_switch.set_halign(Gtk.Align.START)
+        self._add_row(grid, row, "Primary display", self.primary_switch)
+        row += 1
+
+        self.pack_start(card, False, False, 0)
+
+        note = Gtk.Label(
+            label=(
+                "Changes are applied by Budgie's display service. The screen "
+                "may briefly go black while the mode is switched."
+            ),
+            xalign=0,
+        )
+        note.set_line_wrap(True)
+        note.get_style_context().add_class("subheading")
+        self.pack_start(note, False, False, 0)
+
+        self._rebuild_refresh()
+        self.loading = False
+
+    def _add_row(self, grid, row, label_text, widget):
+        label = Gtk.Label(label=label_text, xalign=0)
+        label.set_hexpand(True)
+        widget.set_hexpand(False)
+        grid.attach(label, 0, row, 1, 1)
+        grid.attach(widget, 1, row, 1, 1)
+
+    def _resolution_changed(self, _combo):
+        if self.loading:
+            return
+        self._rebuild_refresh()
+        self._refresh_changed(None)
+
+    def _selected_resolution(self):
+        active = self.resolution_combo.get_active_id() or ""
+        try:
+            width, height = active.split("x")
+            return int(width), int(height)
+        except (ValueError, AttributeError):
+            return self.current_width, self.current_height
+
+    def _rebuild_refresh(self):
+        width, height = self._selected_resolution()
+        rates = self.modes.get((width, height), [self.current_refresh])
+        self.loading = True
+        self.refresh_combo.remove_all()
+        for rate in rates:
+            self.refresh_combo.append(str(rate), fmt_refresh(rate))
+        target = str(self.current_refresh)
+        if target not in [str(r) for r in rates]:
+            target = str(rates[0])
+        self.refresh_combo.set_active_id(target)
+        self.loading = False
+
+    def _refresh_changed(self, _combo):
+        if self.loading:
+            return
+
+    def collect(self):
+        width, height = self._selected_resolution()
+        refresh = int(self.refresh_combo.get_active_id() or self.current_refresh)
+        return {
+            "enabled": self.enabled_switch.get_active(),
+            "width": width,
+            "height": height,
+            "refresh": refresh,
+            "scale": float(self.scale_combo.get_active_id() or self.current_scale),
+            "transform": int(
+                self.transform_combo.get_active_id() or self.current_transform
+            ),
+            "primary": self.primary_switch.get_active(),
+        }
+
+    def mark_applied(self, config):
+        if not config:
+            return
+        dimensions = config.get("dimensions") or (0, 0)
+        self.current_width, self.current_height = int(dimensions[0]), int(dimensions[1])
+        self.current_refresh = int(config.get("refresh") or self.current_refresh)
+        self.current_scale = float(config.get("scale") or self.current_scale)
+        self.current_transform = int(config.get("transform") or 0)
+        self.current_enabled = bool(config.get("on"))
+        self.current_primary = bool(config.get("primary"))
+
+
+class DisplaysWindow(Gtk.ApplicationWindow):
+    def __init__(self, app, service, start_tab=0):
+        super().__init__(application=app, title="Displays")
+        self.app = app
+        self.service = service
+        self.pages = {}
+        self.set_default_size(760, 640)
+        self.set_position(Gtk.WindowPosition.CENTER)
+
+        provider = Gtk.CssProvider()
+        provider.load_from_data(CSS)
+        Gtk.StyleContext.add_provider_for_screen(
+            Gdk.Screen.get_default(),
+            provider,
+            Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION,
+        )
+
+        header = Gtk.HeaderBar()
+        header.set_title("Displays")
+        header.set_subtitle("Screen, Night Light and True Tone")
+        header.set_show_close_button(True)
+        self.set_titlebar(header)
+
+        outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        self.add(outer)
+
+        self.notebook = Gtk.Notebook()
+        self.notebook.set_margin_start(12)
+        self.notebook.set_margin_end(12)
+        self.notebook.set_margin_top(12)
+        self.notebook.set_margin_bottom(12)
+        outer.pack_start(self.notebook, True, True, 0)
+
+        self.display_tab = self._build_display_tab()
+        self.notebook.append_page(self.display_tab, Gtk.Label(label="Displays"))
+        self.color_tab = self._build_color_tab()
+        self.notebook.append_page(
+            self.color_tab, Gtk.Label(label="Night Light & Colour")
+        )
+
+        status_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        status_box.set_margin_start(18)
+        status_box.set_margin_end(18)
+        status_box.set_margin_bottom(12)
+        self.status = Gtk.Label(label="", xalign=0)
+        self.status.get_style_context().add_class("status")
+        self.status.set_hexpand(True)
+        status_box.pack_start(self.status, True, True, 0)
+        outer.pack_end(status_box, False, False, 0)
+
+        self.notebook.set_current_page(start_tab)
+        self.show_all()
+
+    def _build_display_tab(self):
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        scroller = Gtk.ScrolledWindow()
+        scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        self.pages_box = Gtk.Box(
+            orientation=Gtk.Orientation.VERTICAL, spacing=18
+        )
+        scroller.add(self.pages_box)
+        box.pack_start(scroller, True, True, 0)
+
+        try:
+            props = self.service.refresh_all()
+            config = self.service.calculate().get("outputs") or {}
+        except ServiceError as exc:
+            self._show_service_error(box, str(exc))
+            return box
+
+        if not props:
+            self._show_service_error(box, "No displays were reported by Budgie.")
+            return box
+
+        for serial, output_props in props.items():
+            page = OutputPage(self, serial, output_props, config.get(serial) or {})
+            self.pages[serial] = page
+            self.pages_box.pack_start(page, False, False, 0)
+
+        actions = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        actions.set_halign(Gtk.Align.END)
+        actions.set_margin_end(18)
+        actions.set_margin_bottom(12)
+        self.apply_button = Gtk.Button(label="Apply changes")
+        self.apply_button.get_style_context().add_class("apply")
+        self.apply_button.connect("clicked", self._on_apply)
+        actions.pack_start(self.apply_button, False, False, 0)
+        box.pack_end(actions, False, False, 0)
+        return box
+
+    def _show_service_error(self, box, message):
+        label = Gtk.Label(
+            label=f"Display service unavailable.\n\n{message}", xalign=0
+        )
+        label.set_line_wrap(True)
+        label.set_margin_start(18)
+        label.set_margin_end(18)
+        label.set_margin_top(24)
+        box.pack_start(label, False, False, 0)
+
+    def _on_apply(self, _button):
+        try:
+            config = self.service.calculate().get("outputs") or {}
+            for serial, page in self.pages.items():
+                wanted = page.collect()
+                current = config.get(serial) or {}
+                dimensions = current.get("dimensions") or (
+                    page.current_width,
+                    page.current_height,
+                )
+                refresh = int(current.get("refresh") or page.current_refresh)
+                if wanted["enabled"] != bool(current.get("on", True)):
+                    self.service.set_enabled(serial, wanted["enabled"])
+                if (
+                    wanted["width"],
+                    wanted["height"],
+                    wanted["refresh"],
+                ) != (int(dimensions[0]), int(dimensions[1]), refresh):
+                    self.service.set_mode(
+                        serial,
+                        wanted["width"],
+                        wanted["height"],
+                        wanted["refresh"],
+                    )
+                if abs(wanted["scale"] - float(current.get("scale") or 0)) > 1e-6:
+                    self.service.set_scale(serial, wanted["scale"])
+                if wanted["transform"] != int(current.get("transform") or 0):
+                    self.service.set_transform(serial, wanted["transform"])
+                if wanted["primary"] and not bool(current.get("primary")):
+                    self.service.set_primary(serial)
+            if not self.service.apply():
+                self._set_status("Budgie could not apply that display configuration.")
+                return
+            self._set_status("Display configuration applied.")
+            self._after_apply()
+        except ServiceError as exc:
+            self._set_status(f"Display service error: {exc}")
+
+    def _after_apply(self):
+        if available(NOTCH_HELPER):
+            subprocess.Popen(
+                [NOTCH_HELPER],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+        try:
+            props = self.service.refresh_all()
+            config = self.service.calculate().get("outputs") or {}
+        except ServiceError as exc:
+            self._set_status(f"Applied, but could not refresh: {exc}")
+            return
+        for serial, page in self.pages.items():
+            if serial in props:
+                page.props = props[serial]
+                page.mark_applied(config.get(serial) or {})
+
+    def _build_color_tab(self):
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        box.set_margin_start(18)
+        box.set_margin_end(18)
+        box.set_margin_top(16)
+        box.set_margin_bottom(16)
+
+        self.color = Gio.Settings.new(COLOR_SCHEMA)
+        self.aurora = None
+        try:
+            self.aurora = Gio.Settings.new("org.aurora.display")
+        except Exception:
+            pass
+        self.night_timer = Debouncer()
+        self.tone_timer = Debouncer()
+
+        title = Gtk.Label(label="Night Light", xalign=0)
+        title.get_style_context().add_class("heading")
+        box.pack_start(title, False, False, 0)
+        descriptor = Gtk.Label(
+            label=(
+                "Warms the display after dark. Changes are applied through the "
+                "display controller, so screenshots keep their original colours."
+            ),
+            xalign=0,
+        )
+        descriptor.set_line_wrap(True)
+        descriptor.get_style_context().add_class("subheading")
+        box.pack_start(descriptor, False, False, 0)
+
+        card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        card.get_style_context().add_class("card")
+        box.pack_start(card, False, False, 0)
+
+        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        label = Gtk.Label(label="Enable Night Light", xalign=0)
+        label.set_hexpand(True)
+        row.pack_start(label, True, True, 0)
+        self.night_switch = Gtk.Switch()
+        self.night_switch.set_active(self.color.get_boolean("night-light-enabled"))
+        self.night_switch.connect("notify::active", self._on_night_toggled)
+        row.pack_end(self.night_switch, False, False, 0)
+        card.pack_start(row, False, False, 0)
+
+        temp_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        temp_label = Gtk.Label(label="Temperature", xalign=0)
+        temp_label.set_size_request(120, -1)
+        temp_row.pack_start(temp_label, False, False, 0)
+        self.temp_scale = Gtk.Scale.new_with_range(
+            Gtk.Orientation.HORIZONTAL, 2000, 6500, 100
+        )
+        self.temp_scale.set_digits(0)
+        self.temp_scale.set_hexpand(True)
+        self.temp_scale.set_value(
+            float(self.color.get_uint("night-light-temperature"))
+        )
+        self.temp_scale.connect("value-changed", self._on_temp_changed)
+        temp_row.pack_start(self.temp_scale, True, True, 0)
+        self.temp_value = Gtk.Label(xalign=1)
+        self.temp_value.set_size_request(80, -1)
+        temp_row.pack_end(self.temp_value, False, False, 0)
+        card.pack_start(temp_row, False, False, 0)
+        self._update_temp_label()
+
+        sched_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        sched_label = Gtk.Label(
+            label="Follow sunset to sunrise automatically", xalign=0
+        )
+        sched_label.set_hexpand(True)
+        sched_row.pack_start(sched_label, True, True, 0)
+        self.auto_switch = Gtk.Switch()
+        self.auto_switch.set_active(
+            self.color.get_boolean("night-light-schedule-automatic")
+        )
+        self.auto_switch.connect("notify::active", self._on_auto_toggled)
+        sched_row.pack_end(self.auto_switch, False, False, 0)
+        card.pack_start(sched_row, False, False, 0)
+
+        self.manual_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        from_label = Gtk.Label(label="From", xalign=0)
+        self.from_spin = Gtk.SpinButton.new_with_range(0, 23.5, 0.5)
+        self.from_spin.set_digits(1)
+        self.from_spin.set_value(
+            float(self.color.get_double("night-light-schedule-from"))
+        )
+        self.from_spin.connect("value-changed", self._on_schedule_changed)
+        to_label = Gtk.Label(label="to", xalign=0)
+        self.to_spin = Gtk.SpinButton.new_with_range(0, 24, 0.5)
+        self.to_spin.set_digits(1)
+        self.to_spin.set_value(
+            float(self.color.get_double("night-light-schedule-to"))
+        )
+        self.to_spin.connect("value-changed", self._on_schedule_changed)
+        self.manual_box.pack_start(from_label, False, False, 0)
+        self.manual_box.pack_start(self.from_spin, False, False, 0)
+        self.manual_box.pack_start(to_label, False, False, 0)
+        self.manual_box.pack_start(self.to_spin, False, False, 0)
+        card.pack_start(self.manual_box, False, False, 0)
+        self.manual_box.set_visible(
+            not self.color.get_boolean("night-light-schedule-automatic")
+        )
+
+        tone_title = Gtk.Label(label="True Tone", xalign=0)
+        tone_title.get_style_context().add_class("section")
+        box.pack_start(tone_title, False, False, 0)
+        tone_desc = Gtk.Label(
+            label=(
+                "Uses the ambient light sensor to match the white point to "
+                "the room, like macOS True Tone."
+            ),
+            xalign=0,
+        )
+        tone_desc.set_line_wrap(True)
+        tone_desc.get_style_context().add_class("subheading")
+        box.pack_start(tone_desc, False, False, 0)
+
+        tone_card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        tone_card.get_style_context().add_class("card")
+        box.pack_start(tone_card, False, False, 0)
+
+        tone_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        tone_label = Gtk.Label(label="Adapt to ambient light", xalign=0)
+        tone_label.set_hexpand(True)
+        tone_row.pack_start(tone_label, True, True, 0)
+        self.tone_switch = Gtk.Switch()
+        self.tone_switch.set_active(self._aurora_bool("true-tone-enabled", True))
+        self.tone_switch.connect("notify::active", self._on_tone_toggled)
+        tone_row.pack_end(self.tone_switch, False, False, 0)
+        tone_card.pack_start(tone_row, False, False, 0)
+
+        strength_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        strength_label = Gtk.Label(label="Strength", xalign=0)
+        strength_label.set_size_request(120, -1)
+        strength_row.pack_start(strength_label, False, False, 0)
+        self.strength_scale = Gtk.Scale.new_with_range(
+            Gtk.Orientation.HORIZONTAL, 0.0, 1.0, 0.05
+        )
+        self.strength_scale.set_digits(0)
+        self.strength_scale.set_hexpand(True)
+        self.strength_scale.set_value(
+            self._aurora_double("true-tone-strength", 0.55)
+        )
+        self.strength_scale.connect("value-changed", self._on_strength_changed)
+        strength_row.pack_start(self.strength_scale, True, True, 0)
+        self.strength_value = Gtk.Label(xalign=1)
+        self.strength_value.set_size_request(60, -1)
+        strength_row.pack_end(self.strength_value, False, False, 0)
+        tone_card.pack_start(strength_row, False, False, 0)
+        self._update_strength_label()
+
+        profile = ""
+        if self.aurora is not None:
+            profile = self.aurora.get_string("display-profile")
+        if profile:
+            profile_label = Gtk.Label(
+                label=f"ICC profile: {os.path.basename(profile)}", xalign=0
+            )
+            profile_label.set_line_wrap(True)
+            profile_label.get_style_context().add_class("subheading")
+            box.pack_start(profile_label, False, False, 0)
+
+        hint = Gtk.Label(
+            label=(
+                "Night Light is applied at scanout. Screenshots and screen "
+                "recordings are unaffected by the warm tint."
+            ),
+            xalign=0,
+        )
+        hint.set_line_wrap(True)
+        hint.get_style_context().add_class("subheading")
+        box.pack_start(hint, False, False, 0)
+        return box
+
+    def _aurora_bool(self, key, default):
+        if self.aurora is None:
+            return default
+        try:
+            return self.aurora.get_boolean(key)
+        except Exception:
+            return default
+
+    def _aurora_double(self, key, default):
+        if self.aurora is None:
+            return default
+        try:
+            return self.aurora.get_double(key)
+        except Exception:
+            return default
+
+    def _on_night_toggled(self, switch, _param):
+        self.color.set_boolean("night-light-enabled", switch.get_active())
+        self._set_status(
+            "Night Light enabled." if switch.get_active() else "Night Light disabled."
+        )
+
+    def _on_temp_changed(self, scale):
+        self._update_temp_label()
+        value = int(scale.get_value())
+        self.night_timer.schedule(
+            250,
+            lambda: self._set_temp(value),
+        )
+
+    def _set_temp(self, value):
+        self.color.set_uint("night-light-temperature", value)
+
+    def _update_temp_label(self):
+        self.temp_value.set_text(f"{int(self.temp_scale.get_value())} K")
+
+    def _on_auto_toggled(self, switch, _param):
+        automatic = switch.get_active()
+        self.color.set_boolean("night-light-schedule-automatic", automatic)
+        self.manual_box.set_visible(not automatic)
+
+    def _on_schedule_changed(self, _spin):
+        from_value = self.from_spin.get_value()
+        to_value = self.to_spin.get_value()
+        self.color.set_double("night-light-schedule-from", from_value)
+        self.color.set_double("night-light-schedule-to", to_value)
+
+    def _on_tone_toggled(self, switch, _param):
+        if self.aurora is None:
+            return
+        self.aurora.set_boolean("true-tone-enabled", switch.get_active())
+
+    def _on_strength_changed(self, scale):
+        self._update_strength_label()
+        value = scale.get_value()
+        self.tone_timer.schedule(
+            250, lambda: self._set_strength(value)
+        )
+
+    def _set_strength(self, value):
+        if self.aurora is not None:
+            self.aurora.set_double("true-tone-strength", value)
+
+    def _update_strength_label(self):
+        self.strength_value.set_text(
+            f"{int(round(self.strength_scale.get_value() * 100))}%"
+        )
+
+    def _set_status(self, text):
+        self.status.set_text(text)
+
+
+class DisplaysApp(Gtk.Application):
+    def __init__(self):
+        super().__init__(
+            application_id=APP_ID,
+            flags=Gio.ApplicationFlags.HANDLES_COMMAND_LINE,
+        )
+        self.window = None
+        self.start_tab = 0
+        self.service = None
+
+    def do_startup(self):
+        Gtk.Application.do_startup(self)
+        try:
+            self.service = DisplayService()
+        except (GLib.Error, ServiceError) as exc:
+            self.service = None
+            self.service_error = str(exc)
+
+    def do_command_line(self, command_line):
+        args = command_line.get_arguments()
+        if "--night-light" in args or "--color" in args:
+            self.start_tab = 1
+        self.activate()
+        return 0
+
+    def do_activate(self):
+        if self.window is None:
+            if self.service is None:
+                dialog = Gtk.MessageDialog(
+                    message_type=Gtk.MessageType.ERROR,
+                    buttons=Gtk.ButtonsType.CLOSE,
+                    text="Display service unavailable",
+                )
+                dialog.format_secondary_text(
+                    getattr(self, "service_error", "Budgie's output service is not running.")
+                )
+                dialog.run()
+                dialog.destroy()
+                self.quit()
+                return
+            self.window = DisplaysWindow(self, self.service, self.start_tab)
+            self.window.connect("destroy", self._on_destroy)
+        self.window.present()
+        self.window.notebook.set_current_page(self.start_tab)
+
+    def _on_destroy(self, _window):
+        self.window = None
+        self.quit()
+
+
+def main():
+    app = DisplaysApp()
+    return app.run(sys.argv)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
