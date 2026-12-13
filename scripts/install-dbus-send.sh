@@ -31,6 +31,7 @@ ln -sf "$(basename "$lib_file")" "$dest_lib/libdbus-1.so.3"
 chmod +x "$dest_lib/dbus-send"
 
 mkdir -p "$(dirname "$dest_bin")"
+# shellcheck disable=SC2016
 printf '#!/bin/sh\nexec env LD_LIBRARY_PATH="%s${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" "%s/dbus-send" "$@"\n' \
   "$dest_lib" "$dest_lib" > "$dest_bin"
 chmod +x "$dest_bin"

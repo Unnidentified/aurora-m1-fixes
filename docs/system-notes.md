@@ -34,5 +34,8 @@ These system-level configurations complement the patches and dotfiles in this re
 ## Browser DRM (Brave)
 - Widevine CDM (`arm64`) is installed for protected media playback (such as Spotify web).
 
+## Icon Artwork Sizes (Gruvbox-Mono, taskbar vs menu)
+- Gruvbox-Mono ships two artwork sets per app: 16/22/24 dirs use beige outline art, 32/48/scalable use dark plates. The Budgie menu looks up 24px (outline set) while the taskbar looks up 32px (plate set), so the same apps looked different in the two places (Terminal beige in menu, charcoal in taskbar). `scripts/sync-gruvbox-icon-sizes.sh` copies the 24px artwork over the larger dirs for the pinned launchers and rebuilds the icon cache; restart the panel afterwards. Re-run after theme updates.
+
 ## Displays Settings (Aurora Displays, #13)
 - Budgie Control Center has no display panel on Wayland/labwc (its panels use the Mutter DisplayConfig interface, which labwc does not provide; `gnome-control-center` also refuses to run outside GNOME/Unity). Aurora ships `org.aurora.Displays` (`/usr/local/bin/aurora-displays`, already in Budgie menu favorites) which fills the role: eDP-1 enabled, resolution, refresh, scale, rotation, primary display, plus Night Light and True Tone tabs, applied through Budgie's display service. Verified launching and reading the current mode (3476x2256, 120 Hz, 2x) on 2026-12-13. Other GNOME-only panels missing in Budgie: color (covered by colord + `aurora-color`), privacy (partly in the lock panel), search (Budgie menu), wellbeing (partly usage panel), online-accounts, wacom (no hardware); bluetooth/about/system/users exist under Budgie names (wifi, info-overview, user-accounts).
