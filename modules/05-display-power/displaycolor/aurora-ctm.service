@@ -1,0 +1,21 @@
+[Unit]
+Description=Aurora display colour matrix helper
+Documentation=file:///usr/local/src/aurora/aurora-ctm-helper.c
+After=systemd-user-sessions.service
+ConditionPathExists=/dev/dri/card1
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/aurora-ctm-helper
+Restart=always
+RestartSec=2
+RuntimeDirectory=aurora-ctm
+RuntimeDirectoryMode=0755
+# pidfd_getfd needs to see /proc/<labwc>/fd and full device access.
+ProtectSystem=strict
+ReadWritePaths=/run/aurora-ctm
+PrivateTmp=yes
+NoNewPrivileges=no
+
+[Install]
+WantedBy=multi-user.target

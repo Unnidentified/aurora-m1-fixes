@@ -1,12 +1,22 @@
 #!/usr/bin/env bash
 # Install macOS-style Super+V paste (apps + terminal) via labwc-bridge
-# custom keybindings. Builds aurora-focused-app (needs gcc, wayland-scanner
-# and wayland-client development files) and installs the clipboard helper.
+# custom keybindings. Installs wtype/wl-clipboard/wayland build deps if
+# missing, builds aurora-focused-app, and installs the clipboard helper.
 # Super+C is intentionally not bound: it is clear-notifications in Budgie.
 set -euo pipefail
 
 repo_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 src_dir="$repo_dir/modules/03-keyboard/cmdclipboard"
+
+missing_pkgs=()
+command -v gcc >/dev/null || missing_pkgs+=(gcc)
+command -v wayland-scanner >/dev/null || pkg-config --exists wayland-client || missing_pkgs+=(wayland-devel)
+command -v wtype >/dev/null || missing_pkgs+=(wtype)
+command -v wl-paste >/dev/null || missing_pkgs+=(wl-clipboard)
+if [ "${#missing_pkgs[@]}" -gt 0 ]; then
+  sudo dnf install -y "${missing_pkgs[@]}"
+fi
+
 build_dir="$(mktemp -d)"
 trap 'rm -rf "$build_dir"' EXIT
 

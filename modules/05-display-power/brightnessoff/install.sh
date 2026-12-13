@@ -1,11 +1,18 @@
 #!/usr/bin/env bash
-# Install the brightness-zero panel-off watcher as a user service (no sudo).
-# Builds aurora-dpms from source: needs gcc, wayland-scanner and
-# wayland-client development files (pkg-config wayland-client).
+# Install the brightness-zero panel-off watcher as a user service.
+# Installs gcc/wayland-devel if missing, then builds aurora-dpms from source.
 set -euo pipefail
 
 repo_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 src_dir="$repo_dir/modules/05-display-power/brightnessoff"
+
+missing_pkgs=()
+command -v gcc >/dev/null || missing_pkgs+=(gcc)
+command -v wayland-scanner >/dev/null || pkg-config --exists wayland-client || missing_pkgs+=(wayland-devel)
+if [ "${#missing_pkgs[@]}" -gt 0 ]; then
+  sudo dnf install -y "${missing_pkgs[@]}"
+fi
+
 build_dir="$(mktemp -d)"
 trap 'rm -rf "$build_dir"' EXIT
 
