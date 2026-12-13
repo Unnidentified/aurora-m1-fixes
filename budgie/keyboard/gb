@@ -1,0 +1,27 @@
+// Apple British layout for the MacBook Pro ISO keyboard (J314s).
+// Stock xkb "gb" (basic) is the IBM 166 UK layout: Shift+2 is a quote
+// and @ sits on Shift+apostrophe. Apple GB keycaps and macOS British
+// layout differ: Shift+2 is @, Option+2 is the euro sign, Shift+3 is
+// the pound sign, Option+3 is #, the key left of 1 is section/plusminus,
+// and the <> key left of Z gives < > with Option giving less-or-equal
+// and greater-or-equal. Install to ~/.config/xkb/symbols/gb, which
+// libxkbcommon finds before the system gb file; layout stays "gb".
+
+default partial alphanumeric_keys
+xkb_symbols "basic" {
+
+    include "latin"
+
+    name[Group1]="English (UK, Apple)";
+
+    key <TLDE>	{ [     section,  plusminus,      section,    plusminus ]	};
+    key <AE01>	{ [           1,     exclam,   exclamdown,     exclamdown ]	};
+    key <AE02>	{ [           2,           at,     EuroSign,     EuroSign ]	};
+    key <AE03>	{ [           3,     sterling,   numbersign,     numbersign ]	};
+    key <AE04>	{ [           4,       dollar,         cent,           cent ]	};
+    key <AC11>	{ [ apostrophe,   quotedbl,    apostrophe,       quotedbl ]	};
+    key <BKSL>	{ [ numbersign, asciitilde,    numbersign,     asciitilde ]	};
+    key <LSGT>	{ [        less,      greater,      U2264,          U2265 ]	};
+
+    include "level3(ralt_switch)"
+};

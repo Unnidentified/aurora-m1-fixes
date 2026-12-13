@@ -12,6 +12,10 @@ gsettings set org.gnome.desktop.interface text-scaling-factor 1.046
 # then about 83ms repeat (12/s). labwc reads repeat from rc.xml instead;
 # budgie/keyboardrepeat keeps it inserted across bridge rewrites.
 gsettings set org.gnome.desktop.input-sources sources "[('xkb', 'gb')]"
+# Apple British symbols (stock xkb gb is IBM UK: Shift+2 is a quote there).
+# libxkbcommon finds ~/.config/xkb/symbols/gb before the system file.
+mkdir -p "$HOME/.config/xkb/symbols"
+cp "$(dirname "${BASH_SOURCE[0]}")/../budgie/keyboard/gb" "$HOME/.config/xkb/symbols/gb"
 gsettings set org.gnome.desktop.peripherals.keyboard delay 500
 gsettings set org.gnome.desktop.peripherals.keyboard repeat-interval 83
 
