@@ -1,0 +1,187 @@
+import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
+import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+
+const MUTTER_BUS = 'org.gnome.Mutter.DisplayConfig';
+const MUTTER_PATH = '/org/gnome/Mutter/DisplayConfig';
+const ZERO_EPSILON = 0.001;
+
+export default class AuroraPanelTweaksExtension extends Extension {
+    enable() {
+        this._ppIndicator = null;
+        this._ppVisibleId = 0;
+        this._idleInitId = 0;
+        this._bmChangedId = 0;
+        this._scaleObj = null;
+        this._scaleValueId = 0;
+        this._powerSaveDelayId = 0;
+        this._powerSaveGuardId = 0;
+        this._offByUs = false;
+
+        this._hookPowerProfiles();
+        this._hookBrightness();
+        if (!this._ppIndicator) {
+            this._idleInitId = GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
+                this._idleInitId = 0;
+                this._hookPowerProfiles();
+                return GLib.SOURCE_REMOVE;
+            });
+        }
+    }
+
+    disable() {
+        if (this._idleInitId) {
+            GLib.source_remove(this._idleInitId);
+            this._idleInitId = 0;
+        }
+        if (this._powerSaveDelayId) {
+            GLib.source_remove(this._powerSaveDelayId);
+            this._powerSaveDelayId = 0;
+        }
+        if (this._powerSaveGuardId) {
+            GLib.source_remove(this._powerSaveGuardId);
+            this._powerSaveGuardId = 0;
+        }
+        if (this._ppVisibleId && this._ppIndicator) {
+            try {
+                this._ppIndicator.disconnect(this._ppVisibleId);
+            } catch (_e) {
+                // Already disconnected.
+            }
+        }
+        this._ppVisibleId = 0;
+        if (this._ppIndicator) {
+            const toggle = Main.panel.statusArea.quickSettings?._powerProfiles?._powerProfilesToggle;
+            if (toggle)
+                this._ppIndicator.visible = toggle.checked;
+            this._ppIndicator = null;
+        }
+        if (this._scaleValueId && this._scaleObj) {
+            try {
+                this._scaleObj.disconnect(this._scaleValueId);
+            } catch (_e) {
+                // Already disconnected.
+            }
+        }
+        this._scaleValueId = 0;
+        this._scaleObj = null;
+        if (this._bmChangedId && Main.brightnessManager) {
+            try {
+                Main.brightnessManager.disconnect(this._bmChangedId);
+            } catch (_e) {
+                // Already disconnected.
+            }
+        }
+        this._bmChangedId = 0;
+        if (this._offByUs) {
+            this._setPowerSaveMode(0);
+            this._offByUs = false;
+        }
+    }
+
+    _hookPowerProfiles() {
+        const indicator = Main.panel.statusArea.quickSettings?._powerProfiles?._indicator;
+        if (!indicator || this._ppIndicator === indicator)
+            return;
+        this._ppIndicator = indicator;
+        indicator.visible = false;
+        this._ppVisibleId = indicator.connect('notify::visible', () => {
+            if (indicator.visible)
+                indicator.visible = false;
+        });
+    }
+
+    _hookBrightness() {
+        const bm = Main.brightnessManager;
+        if (!bm)
+            return;
+        this._attachScale(bm.globalScale);
+        this._bmChangedId = bm.connect('changed', () => {
+            this._attachScale(bm.globalScale);
+        });
+    }
+
+    _attachScale(scale) {
+        if (this._scaleObj === scale)
+            return;
+        if (this._scaleValueId && this._scaleObj) {
+            try {
+                this._scaleObj.disconnect(this._scaleValueId);
+            } catch (_e) {
+                // Already disconnected.
+            }
+        }
+        this._scaleValueId = 0;
+        this._scaleObj = scale;
+        if (!scale)
+            return;
+        this._scaleValueId = scale.connect('notify::value', () => this._onBrightnessChanged());
+        this._onBrightnessChanged();
+    }
+
+    _setPowerSaveMode(mode) {
+        Gio.DBus.session.call(
+            MUTTER_BUS,
+            MUTTER_PATH,
+            'org.freedesktop.DBus.Properties',
+            'Set',
+            new GLib.Variant('(ssv)', [
+                MUTTER_BUS,
+                'PowerSaveMode',
+                new GLib.Variant('i', mode),
+            ]),
+            null,
+            Gio.DBusCallFlags.NONE,
+            -1,
+            null,
+            null
+        );
+    }
+
+    _ensureZeroPowerSave() {
+        if (!this._scaleObj || this._scaleObj.value > ZERO_EPSILON)
+            return;
+        if (Main.screenShield?.locked)
+            return;
+        this._setPowerSaveMode(1);
+        this._offByUs = true;
+    }
+
+    _onBrightnessChanged() {
+        if (!this._scaleObj)
+            return;
+        if (this._scaleObj.value <= ZERO_EPSILON) {
+            if (!this._powerSaveDelayId) {
+                this._powerSaveDelayId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 120, () => {
+                    this._powerSaveDelayId = 0;
+                    this._ensureZeroPowerSave();
+                    return GLib.SOURCE_REMOVE;
+                });
+            }
+            if (!this._powerSaveGuardId) {
+                this._powerSaveGuardId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 400, () => {
+                    if (!this._scaleObj || this._scaleObj.value > ZERO_EPSILON) {
+                        this._powerSaveGuardId = 0;
+                        return GLib.SOURCE_REMOVE;
+                    }
+                    this._ensureZeroPowerSave();
+                    return GLib.SOURCE_CONTINUE;
+                });
+            }
+        } else {
+            if (this._powerSaveDelayId) {
+                GLib.source_remove(this._powerSaveDelayId);
+                this._powerSaveDelayId = 0;
+            }
+            if (this._powerSaveGuardId) {
+                GLib.source_remove(this._powerSaveGuardId);
+                this._powerSaveGuardId = 0;
+            }
+            if (this._offByUs) {
+                this._setPowerSaveMode(0);
+                this._offByUs = false;
+            }
+        }
+    }
+}

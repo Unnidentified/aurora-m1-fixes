@@ -1,6 +1,5 @@
 import Clutter from 'gi://Clutter';
 import GObject from 'gi://GObject';
-import Meta from 'gi://Meta';
 import St from 'gi://St';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
@@ -15,23 +14,27 @@ class WorkspaceSwitcherIndicator extends PanelMenu.Button {
         this.track_hover = false;
         this.add_style_class_name('aurora-workspaces-panel-button');
 
+        this._destroyed = false;
         this._box = new St.BoxLayout({
             style_class: 'aurora-workspaces-box',
             reactive: true,
-            y_align: Clutter.ActorAlign.CENTER,
+            y_expand: true,
+            y_align: Clutter.ActorAlign.FILL,
         });
         this.add_child(this._box);
 
         this._wm = global.workspace_manager;
         this._signals = [
-            this._wm.connect('notify::n-workspaces', () => this._rebuild()),
-            this._wm.connect('active-workspace-changed', () => this._updateStates()),
-            this._wm.connect('workspace-added', () => this._rebuild()),
-            this._wm.connect('workspace-removed', () => this._rebuild()),
-            global.display.connect('window-entered-monitor', () => this._updateStates()),
-            global.display.connect('window-left-monitor', () => this._updateStates()),
+            [this._wm, this._wm.connect('notify::n-workspaces', () => this._rebuild())],
+            [this._wm, this._wm.connect('active-workspace-changed', () => this._updateStates())],
+            [this._wm, this._wm.connect('workspace-added', () => this._rebuild())],
+            [this._wm, this._wm.connect('workspace-removed', () => this._rebuild())],
+            [global.display, global.display.connect('window-entered-monitor', () => this._updateStates())],
+            [global.display, global.display.connect('window-left-monitor', () => this._updateStates())],
         ];
         this._scrollId = this._box.connect('scroll-event', (_actor, event) => {
+            if (this._destroyed)
+                return Clutter.EVENT_PROPAGATE;
             const dir = event.get_scroll_direction();
             const active = this._wm.get_active_workspace_index();
             const count = this._wm.get_n_workspaces();
@@ -52,6 +55,8 @@ class WorkspaceSwitcherIndicator extends PanelMenu.Button {
     }
 
     _rebuild() {
+        if (this._destroyed || !this._box)
+            return;
         this._box.destroy_all_children();
         this._buttons = [];
         const count = this._wm.get_n_workspaces();
@@ -63,9 +68,12 @@ class WorkspaceSwitcherIndicator extends PanelMenu.Button {
                 can_focus: true,
                 track_hover: true,
                 accessible_name: `Workspace ${index + 1}`,
-                y_align: Clutter.ActorAlign.CENTER,
+                y_expand: true,
+                y_align: Clutter.ActorAlign.FILL,
             });
             btn.connect('clicked', () => {
+                if (this._destroyed)
+                    return;
                 const ws = this._wm.get_workspace_by_index(index);
                 ws?.activate(global.get_current_time());
             });
@@ -76,9 +84,13 @@ class WorkspaceSwitcherIndicator extends PanelMenu.Button {
     }
 
     _updateStates() {
+        if (this._destroyed || !this._buttons.length)
+            return;
         const active = this._wm.get_active_workspace_index();
         for (let i = 0; i < this._buttons.length; i++) {
             const btn = this._buttons[i];
+            if (!btn)
+                continue;
             const ws = this._wm.get_workspace_by_index(i);
             const hasWindows = ws
                 ? ws.list_windows().some(w => !w.skip_taskbar && !w.is_on_all_workspaces())
@@ -97,25 +109,23 @@ class WorkspaceSwitcherIndicator extends PanelMenu.Button {
     }
 
     destroy() {
-        if (this._scrollId) {
+        this._destroyed = true;
+        this._buttons = [];
+        if (this._scrollId && this._box) {
             this._box.disconnect(this._scrollId);
             this._scrollId = 0;
         }
-        for (const id of this._signals) {
-            if (id) {
-                // Signals came from either _wm or global.display.
+        for (const [obj, id] of this._signals) {
+            if (obj && id) {
                 try {
-                    this._wm.disconnect(id);
+                    obj.disconnect(id);
                 } catch (_e) {
-                    try {
-                        global.display.disconnect(id);
-                    } catch (_e2) {
-                        // Already disconnected.
-                    }
+                    // Already disconnected.
                 }
             }
         }
         this._signals = [];
+        this._box = null;
         super.destroy();
     }
 });

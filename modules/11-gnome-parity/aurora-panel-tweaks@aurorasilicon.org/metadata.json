@@ -1,0 +1,7 @@
+{
+  "uuid": "aurora-panel-tweaks@aurorasilicon.org",
+  "name": "Aurora Panel Tweaks",
+  "description": "Hides the power-profile status icon from the panel and turns the built-in display off via Mutter PowerSaveMode when brightness reaches 0.",
+  "shell-version": ["50", "51"],
+  "version": 1
+}

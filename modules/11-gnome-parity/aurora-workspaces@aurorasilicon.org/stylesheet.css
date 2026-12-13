@@ -1,27 +1,37 @@
 .aurora-workspaces-panel-button {
-    padding: 0 4px;
-    margin: 0;
+    -natural-hpadding: 0px;
+    -minimum-hpadding: 0px;
+    padding: 0px;
+    margin: 0px;
+    border: none;
+    border-radius: 0px;
 }
 
 .aurora-workspaces-box {
-    spacing: 3px;
-    padding: 0 2px;
+    spacing: 0px;
+    padding: 0px;
+    margin: 0px;
 }
 
 .aurora-workspace-square {
-    width: 26px;
-    height: 20px;
-    border-radius: 3px;
+    width: 36px;
+    height: 36px;
+    border-radius: 0px;
     background-color: #060606;
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    padding: 0;
-    margin: 0;
-    transition-duration: 120ms;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-right-width: 0px;
+    padding: 0px;
+    margin: 0px;
+    transition-duration: 100ms;
+}
+
+.aurora-workspace-square:last-child {
+    border-right-width: 1px;
 }
 
 .aurora-workspace-square:hover {
     background-color: #161616;
-    border-color: rgba(255, 255, 255, 0.30);
+    border-color: rgba(255, 255, 255, 0.34);
 }
 
 .aurora-workspace-square.occupied {
@@ -30,6 +40,7 @@
 }
 
 .aurora-workspace-square.active {
-    background-color: #242424;
-    border: 1px solid rgba(255, 255, 255, 0.58);
+    background-color: #262626;
+    border: 1px solid rgba(255, 255, 255, 0.65);
+    border-right-width: 1px;
 }
