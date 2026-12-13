@@ -1,5 +1,9 @@
 # Phase 1 (macOS) parity extraction — aurora-m1-fixes#9
 
+> Expanded evidence: see `AUDIT.md` (this directory) + `supplement/`
+> for decoded timings, brightness curves, 7-day pmset statistics,
+> full battery/SMC/HID inventories, and the load probe.
+
 Extracted on the booted macOS install. For the Linux (Phase 2) agent:
 start here, then open the raw files cited per section. All paths below are
 relative to this archive root (`phase1-macos-parity/`).

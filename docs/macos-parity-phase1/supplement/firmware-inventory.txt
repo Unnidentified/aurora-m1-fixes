@@ -1,0 +1,153 @@
+Firmware/version strings (grep across 00-baseline + 05 captures)
+
+ioreg-full.txt: |   "IOKitDiagnostics" = {"Instance allocation"=13027912,"Container allocation"=7140626,"Pageable allocation"=1503920320,"Classes"={"AppleJPEGWrapperControlV8"=
+ioreg-full.txt: | |   |     | |   "IOReportLegend" = ({"IOReportGroupName"="AppleHIDTransport","IOReportChannels"=((5928236041734671956,4312268801,"ResetCount"),(62927296866321
+ioreg-full.txt: | |   |           "IOUserClientClass" = "AIDFirmwareUpdateUserClient"
+ioreg-full.txt: | |   |     |   "firmware-ver" = <01150000>
+ioreg-full.txt: | |   |     |   "firmware" = <01000000>
+ioreg-full.txt: | |   |   |   "ISPFirmwareVersion" = "101.4"
+ioreg-full.txt: | |   |   |   "FirmwareLoaded" = Yes
+ioreg-full.txt: | |   |   |   "ISPFirmwareLinkDate" = "Oct 28 2026 - 22:23:10"
+ioreg-full.txt: | |   |     |   "Name" = "uartFirmwareLogs"
+ioreg-full.txt: | |   |     |   "LogIdentifier" = "uartFirmwareLogs"
+ioreg-full.txt: | |   |     |   "IOReportLegend" = ({"IOReportGroupName"="CoreCapture","IOReportChannels"=((4846805723627135008,6443499521,"                              Log Ca
+ioreg-full.txt: | |   |     |   "Filename" = "uartFirmwareLogs"
+ioreg-full.txt: | |   |           "LogIdentifier" = "uartFirmwareLogs"
+ioreg-full.txt: | |   |   |   |   | |   "Name" = "FirmwareBusLogs"
+ioreg-full.txt: | |   |   |   |   | |   "IOReportLegend" = ({"IOReportGroupName"="CoreCapture","IOReportChannels"=((4846805723627135008,6443499521,"                            
+ioreg-full.txt: | |   |   |   |   | |   "Filename" = "FirmwareBusLogs"
+ioreg-full.txt: | |   |   |   |   |       "Name" = "Firmware_Bus"
+ioreg-full.txt: | |   |   |   |   | |   "FirmwareLoaded" = Yes
+ioreg-full.txt: | |   |   |   |   | |   "IOMatchedPersonality" = {"IOClass"="IOUserService","kOSBundleDextUniqueIdentifier"=<bf4014f126adca6158d1b91a459f6ba06bff27b96c102b1c09a
+ioreg-full.txt: | |   |   |   |   | |   "FirmwareLoader" = {"IOClass"="IOUserService","IOUserClass"="AppleBCMWLANCoreFirmwareLoader"}
+ioreg-full.txt: | |   |   |   |   | |   "FirmwareVersion" = "wl0: Aug 11 2026 16:07:12 version 20.10.1215.0.8.7.211 FWID 01-46bb1917"
+ioreg-full.txt: | |   |   |   |   | |   "RequestedFiles" = ({"Firmware"="C-4387__s-C2/maldives.trx","TxCap"="C-4387__s-C2/maldives-X3.txcb","Regulatory"="C-4387__s-C2/maldives-
+ioreg-full.txt: | |   |   |   |   | |     "IOReportLegend" = ({"IOReportGroupName"="Chip","IOReportChannels"=((2329561048098108517,4296278017,"Tx Bytes"),(2328998098144687205,4
+ioreg-full.txt: | |   |   |   |   | | |   "IO80211DriverVersion" = "wl0: Aug 11 2026 16:07:12 version 20.10.1215.0.8.7.211 FWID 01-46bb1917"
+ioreg-full.txt: | |   |   |   |     |   "Name" = "FirmwareEcounterLogs"
+ioreg-full.txt: | |   |   |   |     |   "IOReportLegend" = ({"IOReportGroupName"="CoreCapture","IOReportChannels"=((4846805723627135008,6443499521,"                            
+ioreg-full.txt: | |   |   |   |     |   "Filename" = "FirmwareEcounterLogs"
+ioreg-full.txt: | |   |   |   |           "Name" = "FirmwareEcounterLogs"
+ioreg-full.txt: | |   |             |     "Card Type" = 0
+ioreg-full.txt: | |   |             |     "Card Type Description" = "Unknown"
+ioreg-full.txt: | |   |     |   "no-firmware-service" = <>
+ioreg-full.txt: | |   |     |   "reconfig-firmware" = <>
+ioreg-full.txt: | |   |     |   "firmware-name" = <"mac13jaop">
+ioreg-full.txt: | |   |       |   "FirmwareUUID" = "7948ba70-64cc-3423-b7ba-592293e1630d"
+ioreg-full.txt: | |   |       |   "FirmwareVersion" = "mac13jaop:MAIN:DEBUG:AppleSPUFirmwareBuilder-990.60.1.0.1~4289"
+ioreg-full.txt: | |   |       | +-o AppleSPUFirmwareService  <class AppleSPUFirmwareService, id 0x1000004ad, registered, matched, active, busy 0 (15 ms), retain 5>
+ioreg-full.txt: | |   |       |       "IOMatchCategory" = "RTBuddyFirmwareService"
+ioreg-full.txt: | |   |       |       "IOClass" = "AppleSPUFirmwareService"
+ioreg-full.txt: | |   |       |   "FirmwareUUID" = "d37b2867-bdd8-31d9-9dcb-0e334946ac37"
+ioreg-full.txt: | |   |       |   "FirmwareVersion" = "not set"
+ioreg-full.txt: | |   |     |   "firmware-name" = <"t6000pmp">
+ioreg-full.txt: | |   |       |   "FirmwareUUID" = "a96f5142-d726-3be6-9855-14a37a1a9d82"
+ioreg-full.txt: | |   |       +-o ApplePMPFirmware  <class ApplePMPFirmware, id 0x100000383, registered, matched, active, busy 0 (153 ms), retain 5>
+ioreg-full.txt: | |   |       |     "CFBundleIdentifier" = "com.apple.driver.ApplePMPFirmware"
+ioreg-full.txt: | |   |       |     "IOMatchCategory" = "RTBuddyFirmwareService"
+ioreg-full.txt: | |   |       |     "IOClass" = "ApplePMPFirmware"
+ioreg-full.txt: | |   |       |     "IOPersonalityPublisher" = "com.apple.driver.ApplePMPFirmware"
+ioreg-full.txt: | |   |       |     "CFBundleIdentifierKernel" = "com.apple.driver.ApplePMPFirmware"
+ioreg-full.txt: | |   |       |   |   "Chipset Name" = "SSD Controller"
+ioreg-full.txt: | |   |       |   |   "Firmware Revision" = "591.40.3"
+ioreg-full.txt: | |   |       |   |   "Controller Characteristics" = {"default-bits-per-cell"=3,"firmware-version"="591.40.3","controller-unique-id"="REDACTED    ","cap
+ioreg-full.txt: | |   |     |   "firmware-name" = <"t6000smc">
+ioreg-full.txt: | |   |           |   | |   "BatteryData" = {"CurrentCapacity"=28,"PackReserve"=150,"Qstart"=0,"TrueRemainingCapacity"=0,"BatteryPower"=0,"DailyMinSoc"=28,"Batt
+ioreg-full.txt: | |   |       +-o firmware@0  <class AppleARMNORFlashDevice, id 0x100000583, registered, matched, active, busy 0 (39 ms), retain 8>
+ioreg-full.txt: | |   |       | |   "device_type" = <"firmware">
+ioreg-full.txt: | |   |       | |   "name" = <"firmware">
+ioreg-full.txt: | |   |       |             "CFBundleIdentifier" = "com.apple.driver.AppleFirmwareKit"
+ioreg-full.txt: | |   |       |             "IOPersonalityPublisher" = "com.apple.driver.AppleFirmwareKit"
+ioreg-full.txt: | |   |       |             "CFBundleIdentifierKernel" = "com.apple.driver.AppleFirmwareKit"
+ioreg-full.txt: | |   |       "FirmwareSize" = "   41244"
+ioreg-full.txt: | |   |       "FirmwareVersion" = "0xa70ce3e0"
+ioreg-full.txt: | |   |       "FirmwareLoaded" = Yes
+ioreg-full.txt: | |   |     |   "firmware-name" = <"GFX">
+ioreg-full.txt: | |   |       |   "FirmwareUUID" = "9e22dc32-1ea8-3076-991b-13e7e18510f0"
+ioreg-full.txt: | |   |       | +-o AGXFirmwareKextG13RTBuddy  <class AGXFirmwareKextG13RTBuddy, id 0x1000006b7, registered, matched, active, busy 0 (57 ms), retain 5>
+ioreg-full.txt: | |   |       |       "CFBundleIdentifier" = "com.apple.AGXFirmwareKextG13XRTBuddy"
+ioreg-full.txt: | |   |       |       "IOMatchCategory" = "AGXFirmwareKextG13RTBuddy"
+ioreg-full.txt: | |   |       |       "IOClass" = "AGXFirmwareKextG13RTBuddy"
+ioreg-full.txt: | |   |       |       "IOPersonalityPublisher" = "com.apple.AGXFirmwareKextG13XRTBuddy"
+ioreg-full.txt: | |   |       |       "CFBundleIdentifierKernel" = "com.apple.AGXFirmwareKextG13XRTBuddy"
+ioreg-full.txt: | |   | +-o AGXArmFirmwareMapper  <class AGXArmFirmwareMapper, id 0x100000571, registered, matched, active, busy 0 (25 ms), retain 8>
+ioreg-full.txt: | |   |       "IOClass" = "AGXArmFirmwareMapper"
+ioreg-full.txt: | |     "atomic-firmware-update-support" = <01000000>
+ioreg-full.txt: | |     "CFBundleIdentifier" = "com.apple.driver.AppleFirmwareKit"
+ioreg-full.txt: | |     "IOPersonalityPublisher" = "com.apple.driver.AppleFirmwareKit"
+ioreg-full.txt: | |     "CFBundleIdentifierKernel" = "com.apple.driver.AppleFirmwareKit"
+kextstat.txt: 101    3 0xfffffe00074b5470 0x504c     0x504c     com.apple.driver.AppleFirmwareUpdateKext (1) 5956ECFC-689F-3990-B979-49E7AA07C5B2 <20 18 12 9 8 7 6 5 3>
+kextstat.txt: 132    0 0xfffffe00076dba30 0x2bc2     0x2bc2     com.apple.driver.ApplePMPFirmware (1) F235A656-9C78-3ABD-96F2-8CBCE16EB658 <52 41 40 30 8 6 5>
+kextstat.txt: 153    5 0xfffffe00074aecd0 0x634ad    0x634ad    com.apple.driver.AppleFirmwareKit (1) 4417BF0F-5BB4-334F-814D-AAEE0AA973BF <101 68 52 41 40 30 28 9 8 7 6 5 3>
+kextstat.txt: 191    1 0xfffffe000713a650 0x4120     0x4120     com.apple.AGXFirmwareKextRTBuddy64 (363.3.1) 04A10EB4-80FE-3CC6-8FC9-904804ABDA93 <52 7 6 5 3>
+kextstat.txt: 192    0 0xfffffe0007139870 0x506f     0x506f     com.apple.AGXFirmwareKextG13XRTBuddy (363.3.1) 3E3A8E0E-9526-3080-B044-0AD50D22DC2E <191 52 7 6 5 3>
+launchctl-print-system.txt: 0      1 	com.apple.wifiFirmwareLoader
+system_profiler-SPAirPortDataType.txt: Card Type: Wi-Fi  (0x14E4, 0x4387)
+system_profiler-SPAirPortDataType.txt: Firmware Version: wl0: Aug 11 2026 16:07:12 version 20.10.1215.0.8.7.211 FWID 01-46bb1917
+system_profiler-SPBluetoothDataType.txt: Chipset: BCM_4387
+system_profiler-SPBluetoothDataType.txt: Firmware Version: 24.2.643.5969
+system_profiler-SPBluetoothDataType.txt: Firmware Version: 9B47
+system_profiler-SPBluetoothDataType.txt: Firmware Version: 1.3.1
+system_profiler-SPDisplaysDataType.txt: Chipset Model: Apple M1 Pro
+system_profiler-SPPowerDataType.txt: Firmware Version: 0x00000b00
+system_profiler-SPPowerDataType.txt: Hardware Revision: 0x0100
+system_profiler-SPPowerDataType.txt: Cell Revision: 0x4814
+system_profiler-full.txt: Firmware: 0x0700
+system_profiler-full.txt: Firmware: 1.ba rev 170350
+system_profiler-full.txt: Revision: 0x0001
+system_profiler-full.txt: Firmware Version: mBoot-20457.60.65.0.1
+system_profiler-full.txt: Get Info String: AppleHPM version 3.4.4, Copyright © 2014-2019 Apple Inc. All rights reserved.
+system_profiler-full.txt: Get Info String: AppleThunderboltNHI version 7.2.81, Copyright © 2009-2020 Apple Inc. All rights reserved.
+system_profiler-full.txt: BCMWLANFirmware4387_Hashstore:
+system_profiler-full.txt: Bundle ID: com.apple.driver.BCMWLANFirmware4387.Hashstore
+system_profiler-full.txt: AppleFirmwareKit:
+system_profiler-full.txt: Bundle ID: com.apple.driver.AppleFirmwareKit
+system_profiler-full.txt: Get Info String: SoftRAID version 9.0, Copyright © 2026 Other World Computing, Inc. All rights reserved.
+system_profiler-full.txt: AppleFirmwareUpdateKext:
+system_profiler-full.txt: Bundle ID: com.apple.driver.AppleFirmwareUpdateKext
+system_profiler-full.txt: AGXFirmwareKextG13XRTBuddy:
+system_profiler-full.txt: Bundle ID: com.apple.AGXFirmwareKextG13XRTBuddy
+system_profiler-full.txt: AppleGL3590FirmwareUpdater:
+system_profiler-full.txt: Bundle ID: com.apple.driver.AppleGL3590FirmwareUpdater
+system_profiler-full.txt: Get Info String: AppleThunderboltPCIAdapters version 4.1.1, Copyright © 2009-2020 Apple Inc. All rights reserved.
+system_profiler-full.txt: ApplePMPFirmware:
+system_profiler-full.txt: Bundle ID: com.apple.driver.ApplePMPFirmware
+system_profiler-full.txt: AppleEthernetAquantiaAqtionFirmware:
+system_profiler-full.txt: Bundle ID: com.apple.AppleEthernetAquantiaAqtionFirmware
+system_profiler-full.txt: AGXFirmwareKextRTBuddy64:
+system_profiler-full.txt: Bundle ID: com.apple.AGXFirmwareKextRTBuddy64
+system_profiler-full.txt: Unique Name: Monotype:Courier New Bold:version 5.00 (Microsoft)
+system_profiler-full.txt: Unique Name: Monotype:Courier New Italic:version 5.00 (Microsoft)
+system_profiler-full.txt: Unique Name: Monotype:Courier New:version 5.00 (Microsoft)
+system_profiler-full.txt: Unique Name: Monotype:Arial Bold Italic:version 3.14 (Microsoft)
+system_profiler-full.txt: Unique Name: Monotype:Courier New Bold Italic:version 3.10 (Microsoft)
+system_profiler-full.txt: Get Info String: CommonPanels version 1.2.4, Copyright 2000-2006, Apple Computer Inc.
+system_profiler-full.txt: Get Info String: Disk Management version 15.0, Copyright © 1998–2020 Apple Inc. All rights reserved.
+system_profiler-full.txt: Get Info String: iPod version 1.7, Copyright © 2002-2015 Apple Inc.
+system_profiler-full.txt: AppleConvergedFirmwareUpdater:
+system_profiler-full.txt: Location: /System/Library/PrivateFrameworks/AppleConvergedFirmwareUpdater.framework
+system_profiler-full.txt: EAFirmwareUpdater:
+system_profiler-full.txt: Location: /System/Library/PrivateFrameworks/EAFirmwareUpdater.framework
+system_profiler-full.txt: AppleFirmwareUpdate:
+system_profiler-full.txt: Location: /System/Library/PrivateFrameworks/AppleFirmwareUpdate.framework
+system_profiler-full.txt: Get Info String: XQuery version 1.3.1, Copyright (c) 2004-2012 Apple Inc.
+system_profiler-full.txt: System Firmware Version: 20457.60.65.0.1
+system_profiler-full.txt: InstallPhase = "EFI Firmware Update";
+system_profiler-full.txt: "<IASPPhase: 0x790382d820: 'EFI Firmware Update', percentage 5.0, delay 0>",
+system_profiler-full.txt: 2026-12-11 12:37:21+01 macbookpro loginwindow[186]: Current OS version 26.3.35.5.18,0 != factory OS version . No update required.
+system_profiler-full.txt: 2026-12-11 12:41:44+01 macbookpro softwareupdated[360]: BackgroundActions: 0 firmware product(s):
+system_profiler-full.txt: "<IASPPhase: 0x7bebc2e100: 'EFI Firmware Update', percentage 5.0, delay 0>",
+system_profiler-full.txt: 2026-12-12 21:08:19+01 macbookpro loginwindow[186]: Current OS version 26.3.35.5.18,0 != factory OS version . No update required.
+system_profiler-full.txt: |   "IOKitDiagnostics" = {"Instance allocation"=0xc68c70,"Container allocation"=0x6c5ff6,"Pageable allocation"=0x5771c0c0,"Classes"={"AppleJPEGWrapperControlV8"
+system_profiler-full.txt: | |   |     | |   "IOReportLegend" = ({"IOReportGroupName"="AppleHIDTransport","IOReportChannels"=((0x5245534554434e54,0x101080001,"ResetCount"),(0x5754444f4743
+system_profiler-full.txt: | |   |     |   "IOReportLegend" = ({"IOReportGroupName"="CoreCapture","IOReportChannels"=((0x434350204c202020,0x180100001,"                              Log Ca
+system_profiler-full.txt: | |   |   |   |   | |   "IOReportLegend" = ({"IOReportGroupName"="CoreCapture","IOReportChannels"=((0x434350204c202020,0x180100001,"                            
+system_profiler-full.txt: | |   |   |   |     |   "IOReportLegend" = ({"IOReportGroupName"="CoreCapture","IOReportChannels"=((0x434350204c202020,0x180100001,"                            
+system_profiler-full.txt: | |   |             |     "Card Type" = 0x0
+system_profiler-full.txt: | |   |     |   "firmware-name" = <6d616331336a616f7000>
+system_profiler-full.txt: | |   |     |   "firmware-name" = <7436303030706d7000>
+system_profiler-full.txt: | |   |       |   |   "Controller Characteristics" = {"default-bits-per-cell"=0x3,"firmware-version"="591.40.3","controller-unique-id"="REDACTED    ","c
+system_profiler-full.txt: | |   |     |   "firmware-name" = <7436303030736d6300>
+system_profiler-full.txt: | |   |     |   "firmware-name" = <47465800>
+system_profiler-full.txt: Revision: 591.40.3
+system_profiler-full.txt: Printer Firmware Version: TS3300 series:1.050

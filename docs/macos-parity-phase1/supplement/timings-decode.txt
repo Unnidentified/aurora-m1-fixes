@@ -1,0 +1,19 @@
+CLCD TimingElements decode (rates = SyncRate/65536; element order = tuple order)
+ID | HTotal HActive HBack HSync HFront | VTotal VActive VBack VSync VFront | VHz | Depth | Colorimetry
+
+2 | 3104 3024 40 32 8 | 2160 1964 86 8 102 | 120.000 Hz (precise 120.000) | depth 8 | colorimetry 16 | EOTF 0 | DSC 0
+3 | 3104 3024 40 32 8 | 2160 1964 86 8 102 | 60.000 Hz (precise 60.000) | depth 8 | colorimetry 16 | EOTF 0 | DSC 0
+4 | 3104 3024 40 32 8 | 2160 1964 86 8 102 | 48.000 Hz (precise 48.000) | depth 8 | colorimetry 16 | EOTF 0 | DSC 0
+5 | 3104 3024 40 32 8 | 2160 1964 86 8 102 | 60.000 Hz (precise 59.940) | depth 8 | colorimetry 16 | EOTF 0 | DSC 0
+6 | 3104 3024 40 32 8 | 2160 1964 86 8 102 | 48.000 Hz (precise 47.952) | depth 8 | colorimetry 16 | EOTF 0 | DSC 0
+7 | 3104 3024 40 32 8 | 2592 1964 86 8 534 | 50.000 Hz (precise 50.000) | depth 8 | colorimetry 16 | EOTF 0 | DSC 0
+2 | 3104 3024 40 32 8 | 2160 1964 86 8 102 | 120.000 Hz (precise 120.000) | depth 8 | colorimetry 16 | EOTF 0 | DSC 0
+
+elements=7 ids=['2', '3', '4', '5', '6', '7', '2'] colormodes=7
+elem0 HSyncRate=16973824 (259.00 fixed) VSyncRate=7864320
+elem1 HSyncRate=16973824 (259.00 fixed) VSyncRate=3932160
+elem2 HSyncRate=16973824 (259.00 fixed) VSyncRate=3145728
+elem3 HSyncRate=16973824 (259.00 fixed) VSyncRate=3932160
+elem4 HSyncRate=16973824 (259.00 fixed) VSyncRate=3145728
+elem5 HSyncRate=16973824 (259.00 fixed) VSyncRate=3276800
+elem6 HSyncRate=16973824 (259.00 fixed) VSyncRate=7864320

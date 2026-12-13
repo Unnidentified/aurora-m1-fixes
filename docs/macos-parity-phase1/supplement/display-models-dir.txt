@@ -1,0 +1,23 @@
+$ sudo ls -la /System/Library/Displays/Contents/Resources/Overrides/Models
+Mac-189A3D4F975D5FFC.tiff
+Mac-2BD1B31983FE1663.tiff
+Mac-3CBD00234E554E41.tiff
+Mac-42FD25EABCABB274.tiff
+Mac-65CE76090165799A.tiff
+Mac-7BA5B2D9E42DDD94.tiff
+Mac-AFD8A9D944EA4843.tiff
+Mac-B809C3757DA9BB8D.tiff
+Mac-C3EC7CD22292981F.tiff
+Mac-DB15BD556843C820.tiff
+Mac-E43C1C25D4880AD6.tiff
+Mac-FA842E06C61E91C5.tiff
+com.apple.imac-2021-blue.tiff
+com.apple.imac-2021-green.tiff
+com.apple.imac-2021-orange.tiff
+com.apple.imac-2021-purple.tiff
+com.apple.imac-2021-red.tiff
+com.apple.imac-2021-silver.tiff
+com.apple.imac-2021-yellow.tiff
+com.apple.imac-2024-blue.tiff
+$ sudo plutil -p .../Models (head)
+/System/Library/Displays/Contents/Resources/Overrides/Models: (The file “Models” couldn’t be opened.)

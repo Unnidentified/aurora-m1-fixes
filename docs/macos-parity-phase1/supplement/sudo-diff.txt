@@ -1,0 +1,6 @@
+ioreg class counts: sudo-only delta (top gains/losses)
+
+RootDomainUserClient: non-sudo=109 sudo=106 delta=-3
+IOSurfaceRootUserClient: non-sudo=48 sudo=47 delta=-1
+classes only in sudo: []
+classes only in non-sudo: []

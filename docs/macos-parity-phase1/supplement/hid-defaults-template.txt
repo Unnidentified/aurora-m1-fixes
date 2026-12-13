@@ -1,0 +1,19 @@
+HIDEventServiceProperties template values (keys searched in first occurrence window):
+
+HIDPointerAcceleration = 45056
+HIDMouseScrollAcceleration = 20480
+HIDTrackpadScrollAcceleration = 20480
+HIDInitialKeyRepeat = 500000000
+HIDKeyRepeat = 83333333
+ActuateDetents = 0
+Dragging = 0
+TrackpadThreeFingerDrag = No
+TrackpadThreeFingerTapGesture = 2
+Clicking = Yes
+HIDF12EjectDelay = 250
+HIDSlowKeysDelay = 0
+JitterNoClick = 1
+JitterNoMove = 1
+HIDMouseKeysOn = 0
+UserPreferences = Yes
+HIDDefaultParameters = Yes

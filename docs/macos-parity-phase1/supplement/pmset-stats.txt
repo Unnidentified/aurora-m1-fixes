@@ -1,0 +1,50 @@
+pmset -g log (sudo full) statistics
+
+timestamped lines span: 2026-12-06 01:28:56 .. 2026-12-13 01:15:49 (17840 lines)
+summary: Total Sleep/Wakes since boot at 2026-12-12 21:08:17 +0100 :4
+Entering Sleep: 218
+Wake from: 232
+DarkWake: 382
+MaintenanceWake: 438
+Sleep/Wakes summary block: 1
+Assertions Created: 0
+Assertions Released: 0
+Summary assertions: 295
+
+Entering-Sleep causes (top 20):
+  172  Maintenance Sleep
+   43  Clamshell Sleep
+    2  Notification Wake Back to Sleep
+    1  Idle Sleep
+
+DarkWake/wake 'due to' sources, first token (top 20):
+  124  smc.sysState.Wake
+   95  NUB.SPMISw3IRQ
+    6  Notification
+    4  UserActivity
+    3  HID
+
+Wake-type phrases (top 20):
+  438  MaintenanceWake
+  182  DarkWake from Deep Idle
+   37  Wake from Deep Idle
+
+Sleep durations ('Entering Sleep ... N secs'): n=218 min=2 median=572 max=13541 total_hours=82.7
+durations >=3600s: 38; >=600s: 86
+
+Assertion holders by process name (top 15, assertion log lines):
+ 4437  coreaudiod
+ 3229  nsurlsessiond
+ 3190  cloudd
+ 1261  powerd
+  693  caffeinate
+  551  byper
+  438  mDNSResponder
+  306  WindowServer
+  266  cloudtelemetryd
+  218  Brave Origin Nightly
+  151  IINA
+  102  nfcd
+   84  loginwindow
+   74  apsd
+   48  ShipIt
