@@ -1,0 +1,25 @@
+# Trial variant: macOS-default logical size (1512x982 @ 2.0x, 120 Hz).
+# The live shim (3476x2256 @ 2.0x = 1738x1128 logical) is a deliberate
+# denser-workspace choice; this file is only for A/B comparison during
+# the Phase 2 display trial. See ../EVALUATION.md section 1.
+[preferences]
+automatic_attach_outputs_relative_position = "none"
+
+[[group]]
+name = "fd0b0a06 (Auto Generated)"
+preferred = false
+identifiers = ["fd0b0a06"]
+primary_output = "fd0b0a06"
+
+[[group.output]]
+identifier = "fd0b0a06"
+width = 3024
+height = 1964
+refresh = 120001
+x = 0
+y = 0
+scale = 2.0
+rotation = 0
+adaptive_sync = 0
+primary = true
+disabled = false
