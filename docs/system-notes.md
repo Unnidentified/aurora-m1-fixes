@@ -15,6 +15,11 @@ These system-level configurations complement the patches and dotfiles in this re
 ## Screenshots
 - **Flameshot (Flatpak):** Bound to `Super+Shift+3` (full screen) and `Super+Shift+4` (region) via Budgie's bridged custom keybindings, saving to `~/Pictures/Screenshots`.
 
+## Keyboard Parity (macOS)
+- Layout: British (`xkb gb`, matching macOS `com.apple.keylayout.British` and the ISO keyboard), with custom symbols in `budgie/keyboard/gb` installed to `~/.config/xkb/symbols/gb`: stock xkb gb is the IBM UK layout (Shift+2 is a quote, section key is grave), Apple GB keycaps are Shift+2 @, Option+2 euro, the key left of 1 is section/plusminus. Karabiner on macOS was stock (no remapping), and Linux hid-apple defaults (no ctrl/cmd/opt swaps, `fnmode` auto) already match; Super is Cmd for the bridged shortcuts in `scripts/apply-gsettings.sh`.
+- Key repeat: 500ms initial delay, then 83ms (12/s), matching macOS repeat timing. The labwc bridge does not sync GNOME repeat settings and drops `repeatRate`/`repeatDelay` from rc.xml on rewrite, so `budgie/keyboardrepeat/` runs a watcher that re-inserts them after each bridge write.
+- Deliberate deviations: workspace switching stays on Super+Ctrl+arrow / Super+PageUp-Down (macOS uses plain Ctrl+arrow, which would break Ctrl+arrow word navigation in Linux editors; macOS word navigation is Cmd/Alt+arrow).
+
 ## Brightness Zero Means Off (`brightnessoff`)
 - The `apple-panel-bl` driver maps brightness 0 to DAC 0, which the DCP firmware clamps to a minimum glow (Asahi `dcp_backlight.c` `calculate_dac`, `iDAC out of range` in the kernel log). `budgie/brightnessoff/install.sh` installs `aurora-dpms` (a small `wlr-output-power-management` client) plus a user service that powers the output off at brightness 0 and back on above 0, with no modeset in between. Pressing brightness-up from 0 wakes the panel at the first step.
 
