@@ -3,7 +3,7 @@ MacBook Pro 14 inch M1 Pro (J314s). Kernel 7.3.0-58.fc45.aurora.aarch64.
 
 HOW THIS ZIP PAIRS WITH THE REPO
 - Repo: https://github.com/Unnidentified/aurora-m1-fixes
-- Folder names here match repo module names exactly (00 to 10).
+- Folder names here match repo module names exactly (00 to 11).
 - Repo holds steps, scripts, and custom source code. This zip holds the machine-specific payloads those steps need.
 - After unpacking, set BACKUP_DIR to this unpacked folder. Module installers copy from $BACKUP_DIR/<module>.
 - Full steps: GUIDE-INSTALL.md in the repo. Short prompt: RESTORE-PROMPT.txt in this zip.

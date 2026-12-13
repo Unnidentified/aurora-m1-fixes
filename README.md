@@ -9,6 +9,8 @@ The repo holds the steps, scripts, and custom source code. The backup zip holds 
 
 ## Screenshots
 
+![GNOME 1:1 desktop parity with Budgie](docs/screenshots/gnome-desktop.png)
+
 ![Desktop taskbar with Gruvbox-Mono icons](docs/screenshots/desktop.png)
 
 ![Budgie menu with matching Gruvbox-Mono icons](docs/screenshots/menu.png)
@@ -32,6 +34,7 @@ Each module is independent. Install all, or skip any. If a module needs another,
 | `08-capture` | Linshot screenshots and icons on Super+Shift+3/4 | 01 |
 | `09-apps` | Brave nightly repo + profile + DRM, Flatpaks, LocalSend ports | 00 |
 | `10-audio` | Speaker protection tuning for this Mac | 00 |
+| `11-gnome-parity` | GNOME 1:1 Budgie parity (bottom taskbar, Cmd+C/V, Linshot) + Budgie fallback | 02, 08 |
 
 Full module contents and backup exclusions: [BACKUP-MANIFEST.md](BACKUP-MANIFEST.md). How the pieces talk to each other: [ARCHITECTURE.md](ARCHITECTURE.md).
 

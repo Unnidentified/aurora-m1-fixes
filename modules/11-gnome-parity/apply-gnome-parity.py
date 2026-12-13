@@ -1,0 +1,212 @@
+#!/usr/bin/env python3
+"""Configure GNOME Shell for 1:1 visual and workflow parity with Budgie."""
+
+import io
+import json
+import os
+import shutil
+import subprocess
+import sys
+import urllib.request
+import zipfile
+
+EXTENSIONS = [
+    "dash-to-panel@jderose9.github.com",
+    "appindicatorsupport@rgcjonas.gmail.com",
+    "caffeine@patapon.info",
+]
+
+DISABLED_EXTENSIONS = [
+    "dash-to-dock@micxgx.gmail.com",
+    "just-perfection-desktop@just-perfection",
+    "aurora-topbar@aurorasilicon.org",
+    "background-logo@fedorahosted.org",
+]
+
+FAVORITE_APPS = [
+    "brave-origin-nightly.desktop",
+    "org.gnome.Nautilus.desktop",
+    "org.localsend.localsend_app.desktop",
+    "org.gnome.TextEditor.desktop",
+    "t3code.desktop",
+    "org.gnome.Ptyxis.desktop",
+]
+
+
+def gnome_major_version():
+    out = subprocess.check_output(["gnome-shell", "--version"], text=True).strip()
+    ver = out.split()[-1]
+    return ver.split(".")[0]
+
+
+def install_ego_extension(uuid, major, ext_dir):
+    target = os.path.join(ext_dir, uuid)
+    if os.path.isdir(target):
+        print(f"==> Extension already installed: {uuid}")
+        return
+    info_url = f"https://extensions.gnome.org/extension-info/?uuid={uuid}"
+    with urllib.request.urlopen(info_url, timeout=20) as resp:
+        data = json.load(resp)
+    svm = data.get("shell_version_map", {})
+    if major not in svm:
+        raise RuntimeError(f"{uuid} does not advertise GNOME {major} support")
+    pk = svm[major]["pk"]
+    dl_url = (
+        f"https://extensions.gnome.org/download-extension/"
+        f"{uuid}.shell-extension.zip?version_tag={pk}"
+    )
+    print(f"==> Downloading {uuid} (GNOME {major}, pk={pk})")
+    with urllib.request.urlopen(dl_url, timeout=30) as resp:
+        payload = resp.read()
+    os.makedirs(target, exist_ok=True)
+    with zipfile.ZipFile(io.BytesIO(payload)) as zf:
+        zf.extractall(target)
+    schemas = os.path.join(target, "schemas")
+    if os.path.isdir(schemas):
+        subprocess.run(["glib-compile-schemas", schemas], check=True)
+
+
+def gset(schema, key, val, schemadir=None):
+    cmd = ["gsettings"]
+    if schemadir:
+        cmd += ["--schemadir", schemadir]
+    cmd += ["set", schema, key, val]
+    subprocess.run(cmd, check=True)
+
+
+def main():
+    mod_dir = os.path.dirname(os.path.abspath(__file__))
+    ext_dir = os.path.expanduser("~/.local/share/gnome-shell/extensions")
+    os.makedirs(ext_dir, exist_ok=True)
+
+    major = gnome_major_version()
+    for uuid in EXTENSIONS:
+        install_ego_extension(uuid, major, ext_dir)
+
+    cmd_clip_src = os.path.join(mod_dir, "aurora-cmd-clipboard@aurorasilicon.org")
+    cmd_clip_dst = os.path.join(ext_dir, "aurora-cmd-clipboard@aurorasilicon.org")
+    if os.path.exists(cmd_clip_dst):
+        shutil.rmtree(cmd_clip_dst)
+    shutil.copytree(cmd_clip_src, cmd_clip_dst)
+    print(f"==> Installed {cmd_clip_dst}")
+
+    dtp_schemas = os.path.join(ext_dir, "dash-to-panel@jderose9.github.com", "schemas")
+
+    # Interface & theme parity
+    gset("org.gnome.desktop.interface", "color-scheme", "'prefer-dark'")
+    gset("org.gnome.desktop.interface", "gtk-theme", "'Pocillo-dark'")
+    gset("org.gnome.desktop.interface", "icon-theme", "'Gruvbox-Mono'")
+    gset("org.gnome.desktop.interface", "cursor-theme", "'macOS-White'")
+    gset("org.gnome.desktop.interface", "cursor-size", "24")
+    gset("org.gnome.desktop.interface", "font-name", "'Adwaita Sans 11'")
+    gset("org.gnome.desktop.interface", "document-font-name", "'Adwaita Sans 11'")
+    gset("org.gnome.desktop.interface", "monospace-font-name", "'Adwaita Mono 11'")
+    gset("org.gnome.desktop.interface", "clock-format", "'12h'")
+    gset("org.gnome.desktop.interface", "clock-show-date", "false")
+    gset("org.gnome.desktop.interface", "clock-show-weekday", "false")
+    gset("org.gnome.desktop.interface", "show-battery-percentage", "true")
+
+    # Background parity
+    bg = os.path.expanduser("~/.config/background")
+    if os.path.exists(bg):
+        uri = f"'file://{bg}'"
+        gset("org.gnome.desktop.background", "picture-uri", uri)
+        gset("org.gnome.desktop.background", "picture-uri-dark", uri)
+        gset("org.gnome.desktop.background", "picture-options", "'zoom'")
+
+    # Peripherals
+    gset("org.gnome.desktop.peripherals.keyboard", "delay", "uint32 500")
+    gset("org.gnome.desktop.peripherals.keyboard", "repeat-interval", "uint32 83")
+    gset("org.gnome.desktop.peripherals.touchpad", "natural-scroll", "true")
+    gset("org.gnome.desktop.peripherals.touchpad", "two-finger-scrolling-enabled", "true")
+    gset("org.gnome.desktop.peripherals.touchpad", "disable-while-typing", "true")
+
+    # Shell extensions & pinned apps
+    gset("org.gnome.shell", "favorite-apps", repr(FAVORITE_APPS))
+    gset("org.gnome.shell", "disabled-extensions", repr(DISABLED_EXTENSIONS))
+    gset(
+        "org.gnome.shell",
+        "enabled-extensions",
+        repr(EXTENSIONS + ["aurora-cmd-clipboard@aurorasilicon.org"]),
+    )
+    gset("org.gnome.shell.keybindings", "toggle-message-tray", "[]")
+
+    # Dash to Panel: single 36px dark bottom taskbar, no top bar
+    dtp = "org.gnome.shell.extensions.dash-to-panel"
+    gset(dtp, "panel-positions", "'{\"0\":\"BOTTOM\"}'", dtp_schemas)
+    gset(dtp, "panel-sizes", "'{\"0\":36}'", dtp_schemas)
+    gset(dtp, "stockgs-keep-top-panel", "false", dtp_schemas)
+    gset(dtp, "stockgs-keep-dash", "false", dtp_schemas)
+    gset(dtp, "hide-overview-on-startup", "true", dtp_schemas)
+    gset(dtp, "show-activities-button", "false", dtp_schemas)
+    gset(dtp, "show-favorites", "true", dtp_schemas)
+    gset(dtp, "show-running-apps", "true", dtp_schemas)
+    gset(dtp, "group-apps", "true", dtp_schemas)
+    gset(dtp, "trans-use-custom-bg", "true", dtp_schemas)
+    gset(dtp, "trans-bg-color", "'#141414'", dtp_schemas)
+    gset(dtp, "trans-use-custom-opacity", "true", dtp_schemas)
+    gset(dtp, "trans-panel-opacity", "0.95", dtp_schemas)
+    gset(dtp, "trans-use-dynamic-opacity", "false", dtp_schemas)
+    gset(dtp, "dot-position", "'BOTTOM'", dtp_schemas)
+    gset(dtp, "dot-style-focused", "'METRO'", dtp_schemas)
+    gset(dtp, "dot-style-unfocused", "'DOTS'", dtp_schemas)
+    gset(dtp, "dot-color-override", "true", dtp_schemas)
+    gset(dtp, "dot-color-dominant", "false", dtp_schemas)
+    gset(dtp, "dot-color-1", "'#7eb88c'", dtp_schemas)
+    gset(dtp, "focus-highlight", "true", dtp_schemas)
+    gset(dtp, "focus-highlight-color", "'#ffffff'", dtp_schemas)
+    gset(dtp, "focus-highlight-opacity", "12", dtp_schemas)
+    gset(dtp, "appicon-margin", "2", dtp_schemas)
+    gset(dtp, "appicon-padding", "4", dtp_schemas)
+    gset(dtp, "tray-padding", "6", dtp_schemas)
+    gset(dtp, "status-icon-padding", "6", dtp_schemas)
+    gset(dtp, "showdesktop-button-width", "10", dtp_schemas)
+    gset(dtp, "extension-version", "74", dtp_schemas)
+
+    elem_pos = {
+        "0": [
+            {"element": "showAppsButton", "visible": True, "position": "stackedTL"},
+            {"element": "activitiesButton", "visible": False, "position": "stackedTL"},
+            {"element": "leftBox", "visible": True, "position": "stackedTL"},
+            {"element": "taskbar", "visible": True, "position": "stackedTL"},
+            {"element": "centerBox", "visible": True, "position": "stackedBR"},
+            {"element": "rightBox", "visible": True, "position": "stackedBR"},
+            {"element": "dateMenu", "visible": True, "position": "stackedBR"},
+            {"element": "systemMenu", "visible": True, "position": "stackedBR"},
+            {"element": "desktopButton", "visible": True, "position": "stackedBR"},
+        ]
+    }
+    gset(dtp, "panel-element-positions", "'" + json.dumps(elem_pos) + "'", dtp_schemas)
+
+    # Custom keybindings: Linshot + Cmd+C/V
+    linshot = os.path.expanduser("~/.local/bin/linshot")
+    base = "/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings"
+    bindings = [
+        ("custom0", "Linshot full screenshot", f"{linshot} full", "<Super><Shift>3"),
+        ("custom1", "Linshot region screenshot", f"{linshot} region", "<Super><Shift>4"),
+        (
+            "custom2",
+            "Cmd+C copy",
+            "gdbus call --session --dest org.aurora.CmdClipboard --object-path /org/aurora/CmdClipboard --method org.aurora.CmdClipboard.Copy",
+            "<Super>c",
+        ),
+        (
+            "custom3",
+            "Cmd+V paste",
+            "gdbus call --session --dest org.aurora.CmdClipboard --object-path /org/aurora/CmdClipboard --method org.aurora.CmdClipboard.Paste",
+            "<Super>v",
+        ),
+    ]
+    paths = [f"{base}/{cid}/" for cid, _, _, _ in bindings]
+    gset("org.gnome.settings-daemon.plugins.media-keys", "custom-keybindings", repr(paths))
+    for cid, name, cmd, key in bindings:
+        p = f"org.gnome.settings-daemon.plugins.media-keys.custom-keybinding:{base}/{cid}/"
+        gset(p, "name", repr(name))
+        gset(p, "command", repr(cmd))
+        gset(p, "binding", repr(key))
+
+    print("GNOME 1:1 Budgie parity configured. Budgie remains available at GDM login.")
+
+
+if __name__ == "__main__":
+    sys.exit(main())

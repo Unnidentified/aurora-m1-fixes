@@ -1,0 +1,7 @@
+{
+  "uuid": "aurora-cmd-clipboard@aurorasilicon.org",
+  "name": "Aurora Cmd Clipboard",
+  "description": "Exposes org.aurora.CmdClipboard on session D-Bus so Super+C / Super+V synthesize Ctrl+C / Ctrl+V (and Ctrl+Shift+C / Ctrl+Shift+V in terminals) on GNOME Wayland.",
+  "shell-version": ["50", "51"],
+  "version": 1
+}
