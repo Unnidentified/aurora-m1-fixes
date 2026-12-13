@@ -31,3 +31,7 @@ __pycache__/
 # Node / Gradle (standard)
 node_modules/
 .gradle/
+
+# Backup archives (live outside the repo on purpose, they hold private data)
+*.zip
+aurora-setup-backup/

@@ -4,8 +4,8 @@
 # wayland-client development files (pkg-config wayland-client).
 set -euo pipefail
 
-repo_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-src_dir="$repo_dir/budgie/brightnessoff"
+repo_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
+src_dir="$repo_dir/modules/05-display-power/brightnessoff"
 build_dir="$(mktemp -d)"
 trap 'rm -rf "$build_dir"' EXIT
 

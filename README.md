@@ -3,43 +3,34 @@
 [![CI](https://github.com/Unnidentified/aurora-m1-fixes/actions/workflows/ci.yml/badge.svg)](https://github.com/Unnidentified/aurora-m1-fixes/actions/workflows/ci.yml)
 [![Release](https://github.com/Unnidentified/aurora-m1-fixes/actions/workflows/release.yml/badge.svg)](https://github.com/Unnidentified/aurora-m1-fixes/actions/workflows/release.yml)
 
-Patches, Wayland compositor configs, and desktop fixes for **Aurora Fedora Remix 45** (Budgie 10.10.4 on `labwc`) on a **14" MacBook Pro M1 Pro (`J314s`)**.
+Everything needed to rebuild this exact setup from zero: **Aurora Fedora Remix 45, Budgie 10.10.4 on labwc, 14 inch MacBook Pro M1 Pro (`J314s`)**.
 
-## What This Fixes
+The repo holds the steps. The backup zip holds the files those steps need. Folder names match 1 to 1: every folder in `modules/` here has the same name in the zip. A fresh agent with only this repo link and the downloaded backup folder can rebuild the machine by following [GUIDE-INSTALL.md](GUIDE-INSTALL.md).
 
-| Area | Component | Problem Solved |
+## Modules
+
+Each module is independent. Install all, or skip any. If a module needs another, its README says so at the top.
+
+| Module | What it does | Needs |
 | --- | --- | --- |
-| Taskbar HiDPI blur | `patches/budgie-desktop/0001-*.patch` | Draws `icon-tasklist` icons directly onto the target surface instead of upscaling a 1x buffer |
-| Taskbar icon pack flip | `patches/budgie-desktop/0002-*.patch` | Reloads tasklist icons immediately on `gtk-icon-theme-name` changes |
-| Trackpad workspace swipes | `patches/labwc/` | Adds 3-finger swipe `<mousebind>` support to `labwc` 0.20.3 (PR #3227) and keeps binds across Budgie bridge rewrites |
-| Caps Lock OSD toast | `budgie/nocapsosd/` | Suppresses the `budgie-daemon` Caps Lock OSD popup via a targeted `LD_PRELOAD` shim |
-| Display resolution & scale | `budgie/config/display-config-shim.toml` | Sets `3476x2256 @ 120Hz` at `2.0x` scale for Budgie's display shim |
-| GDM styling | `gdm/00-aurora` | Applies `Pocillo-dark`, `Gruvbox-Mono`, `macOS` cursor, and Aurora wallpaper to GDM |
-| Shortcuts & touchpad | `scripts/apply-gsettings.sh` | Sets adaptive touchpad acceleration, `1.046` text scaling (~9% smaller than native), and macOS-style `Super` shortcuts |
+| `00-base-install` | Exact Aurora installer path (GNOME base, then Budgie) | Nothing |
+| `01-core-session` | Budgie on labwc, icon patches, custom labwc swipes, display mode, all settings | 00 |
+| `02-appearance` | Dark theme, Gruvbox icons synced to menu art, cursor, wallpaper, GDM look | 00 |
+| `03-keyboard` | British Apple layout, repeat speed, no Caps popup, Cmd+V paste | 01 |
+| `04-touchpad` | macOS-feel trackpad (maccurves libinput), scroll scale 0.25 | 00 |
+| `05-display-power` | Brightness reaches true off, tuned-ppd power, 80% battery cap | 01 |
+| `06-lock-sleep` | dbus-send so swayidle lock hooks exist | 01 |
+| `07-osd-daemon` | Patched daemon, volume/brightness toasts off, auto-restart service | 01, then 03 nocapsosd first |
+| `08-capture` | Linshot screenshots on Super+Shift+3/4 | 01 |
+| `09-apps` | Brave profile + DRM, Flatpaks, LocalSend ports | 00 |
+| `10-audio` | Speaker protection tuning for this Mac | 00 |
 
-## Quick Start
+Full module contents and backup exclusions: [BACKUP-MANIFEST.md](BACKUP-MANIFEST.md). How the pieces talk to each other: [ARCHITECTURE.md](ARCHITECTURE.md).
 
-1. **Apply gsettings (themes, text scaling, touchpad, shortcuts):**
-   ```sh
-   ./scripts/apply-gsettings.sh
-   ```
-2. **Suppress the Caps Lock OSD in `budgie-daemon`:**
-   ```sh
-   ./budgie/nocapsosd/install.sh
-   ```
-3. **Copy the display config shim (optional, for 14" MBP `3476x2256 @ 2.0x`):**
-   ```sh
-   install -Dm644 budgie/config/display-config-shim.toml ~/.config/budgie-desktop/display-config-shim.toml
-   ```
+## Restore in one paragraph
 
-See [docs/setup-guide.md](docs/setup-guide.md) for building and applying the `budgie-desktop` and `labwc` source patches, GDM configuration, and rollback steps.
+Install Aurora Fedora with the GNOME profile. Clone this repo. Unpack the backup zip. Set `BACKUP_DIR` to the unpacked folder. Run `modules/01-core-session/install.sh`, log in to Budgie Desktop once, run modules 02 to 10 in number order, log out and back in, then walk [RESTORE-CHECKLIST.md](RESTORE-CHECKLIST.md). The paste-ready prompt is in [RESTORE-PROMPT.md](RESTORE-PROMPT.md).
 
-## Documentation
+## License
 
-- [Architecture](docs/architecture.md) — How Budgie, `labwc`, `labwc-bridge`, and the shims interact
-- [Setup Guide](docs/setup-guide.md) — Step-by-step build, install, and rollback instructions
-- [System Notes](docs/system-notes.md) — Audio (`speakerguardd-v2`), power (`tuned-ppd`), 80% battery limit, firewalld, and browser DRM notes
-
-## License & Attributions
-
-Repository scripts and shims are licensed under the [MIT License](LICENSE). Upstream patches retain their original project licenses; see [ATTRIBUTIONS.md](ATTRIBUTIONS.md).
+Scripts and shims in this repo are MIT (see [LICENSE](LICENSE)). Patches keep their upstream licenses. Credits in [ATTRIBUTIONS.md](ATTRIBUTIONS.md).

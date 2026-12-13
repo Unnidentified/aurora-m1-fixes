@@ -9,7 +9,8 @@ Contributions, bug reports, and improvements for running Aurora Fedora Remix on 
    - Start with a capitalized action verb (`Add`, `Fix`, `Update`, `Remove`, `Refactor`).
    - Keep subject lines under 50 characters with no trailing period.
 3. Verify your changes locally before pushing:
-   - Compile C shims: `gcc -shared -fPIC -O2 -Wall -Wextra -Werror budgie/nocapsosd/nocapsosd.c -o /tmp/nocapsosd.so`
-   - Syntax-check shell scripts: `bash -n budgie/nocapsosd/install.sh patches/labwc/rollback.sh scripts/apply-gsettings.sh`
-   - Syntax-check Python scripts: `python3 -m py_compile patches/labwc/aurora-swipe-binds`
+   - Compile C shims: `gcc -shared -fPIC -O2 -Wall -Wextra -Werror modules/03-keyboard/nocapsosd/nocapsosd.c -o /tmp/nocapsosd.so`
+   - Syntax-check shell scripts: `find modules scripts -name '*.sh' -exec bash -n {} +`
+   - Syntax-check Python scripts: `find modules -name '*.py' -exec python3 -m py_compile {} +`
+   - If your change alters what the backup zip must contain, update `BACKUP-MANIFEST.md` in the same PR.
 4. Open a pull request against `main` describing what changed and how it was tested on hardware.

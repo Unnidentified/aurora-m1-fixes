@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# Install Linshot from the backup zip and bind Super+Shift+3/4 to it.
+# BACKUP_DIR points at the extracted backup folder (default below).
+set -euo pipefail
+
+BACKUP_DIR="${BACKUP_DIR:-$HOME/Backups/aurora-setup-2026-12-13}"
+payload="$BACKUP_DIR/08-capture"
+
+if [ ! -f "$payload/linshot" ]; then
+  echo "Linshot binary not found in $payload" >&2
+  echo "Extract the backup zip first and check BACKUP_DIR." >&2
+  exit 1
+fi
+
+mkdir -p "$HOME/.local/bin" "$HOME/.local/share/applications"
+cp "$payload/linshot" "$HOME/.local/bin/linshot"
+chmod +x "$HOME/.local/bin/linshot"
+cp "$payload/io.github.linshot.Linshot.desktop" \
+  "$HOME/.local/share/applications/io.github.linshot.Linshot.desktop"
+
+# Binds via Gio with full paths (short names crash the bridge sync).
+# Existing binds are preserved; only the two Linshot slots are set.
+python3 - "$HOME" <<'PYEOF'
+import sys
+
+import gi
+
+gi.require_version("Gio", "2.0")
+from gi.repository import Gio
+
+home = sys.argv[1]
+base = "/org/buddiesofbudgie/settings-daemon/plugins/media-keys/custom-keybindings"
+mk = Gio.Settings.new("org.buddiesofbudgie.settings-daemon.plugins.media-keys")
+paths = mk.get_strv("custom-keybindings")
+
+def ensure(slot, name, binding, command):
+    path = f"{base}/{slot}/"
+    settings = Gio.Settings.new_with_path(
+        "org.buddiesofbudgie.settings-daemon.plugins.media-keys.custom-keybinding", path
+    )
+    settings.set_string("name", name)
+    settings.set_string("binding", binding)
+    settings.set_string("command", command)
+    if path not in paths:
+        paths.append(path)
+
+ensure("custom0", "Linshot region screenshot", "<Super><Shift>4",
+       f"{home}/.local/bin/linshot region")
+ensure("custom1", "Linshot full screenshot", "<Super><Shift>3",
+       f"{home}/.local/bin/linshot full")
+mk.set_strv("custom-keybindings", paths)
+PYEOF
+
+echo "Linshot installed. Super+Shift+4 region, Super+Shift+3 full."

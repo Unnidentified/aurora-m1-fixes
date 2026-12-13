@@ -7,10 +7,7 @@ on:
       - ".github/workflows/ci.yml"
       - ".github/workflows/release.yml"
       - ".github/release.yml"
-      - "budgie/config/**"
-      - "budgie/nocapsosd/**"
-      - "patches/budgie-desktop/**"
-      - "patches/labwc/**"
+      - "modules/**"
       - "scripts/**"
   pull_request:
     branches: [main]
@@ -18,10 +15,7 @@ on:
       - ".github/workflows/ci.yml"
       - ".github/workflows/release.yml"
       - ".github/release.yml"
-      - "budgie/config/**"
-      - "budgie/nocapsosd/**"
-      - "patches/budgie-desktop/**"
-      - "patches/labwc/**"
+      - "modules/**"
       - "scripts/**"
   workflow_dispatch:
 
@@ -41,18 +35,19 @@ jobs:
       - name: Compile nocapsosd shim
         run: |
           gcc -shared -fPIC -O2 -Wall -Wextra -Werror \
-            budgie/nocapsosd/nocapsosd.c -o /tmp/nocapsosd.so
+            modules/03-keyboard/nocapsosd/nocapsosd.c -o /tmp/nocapsosd.so
 
       - name: Check shell scripts
         run: |
-          bash -n budgie/brightnessoff/install.sh budgie/cmdclipboard/install.sh budgie/keyboardrepeat/install.sh budgie/nocapsosd/install.sh patches/labwc/rollback.sh scripts/apply-gsettings.sh scripts/install-dbus-send.sh scripts/install-osd-daemon.sh scripts/sync-gruvbox-icon-sizes.sh
-          shellcheck budgie/brightnessoff/install.sh budgie/cmdclipboard/install.sh budgie/keyboardrepeat/install.sh budgie/nocapsosd/install.sh patches/labwc/rollback.sh scripts/apply-gsettings.sh scripts/install-dbus-send.sh scripts/install-osd-daemon.sh scripts/sync-gruvbox-icon-sizes.sh
+          find modules scripts -name '*.sh' -exec bash -n {} +
+          find modules scripts -name '*.sh' -print0 | xargs -0 shellcheck
 
-      - name: Check Python watcher syntax
+      - name: Check Python syntax
         run: |
-          python3 -m py_compile budgie/brightnessoff/aurora-brightness-off.py budgie/cmdclipboard/aurora-cmd-clipboard.py budgie/keyboardrepeat/aurora-repeat-watcher.py patches/labwc/aurora-swipe-binds
+          find modules -name '*.py' -exec python3 -m py_compile {} +
+          python3 -m py_compile modules/01-core-session/labwc/aurora-swipe-binds
 
       - name: Validate TOML config and patch files
         run: |
-          python3 -c "import tomllib; tomllib.load(open('budgie/config/display-config-shim.toml', 'rb'))"
-          git apply --stat patches/budgie-desktop/*.patch patches/labwc/pr3227-rebased-onto-0.20.3.patch
+          python3 -c "import tomllib; tomllib.load(open('modules/01-core-session/files/display-config-shim.toml', 'rb'))"
+          git apply --stat modules/01-core-session/patches/*.patch modules/07-osd-daemon/patches/*.patch modules/01-core-session/labwc/pr3227-rebased-onto-0.20.3.patch

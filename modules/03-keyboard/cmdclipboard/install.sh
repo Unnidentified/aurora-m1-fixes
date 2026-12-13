@@ -5,8 +5,8 @@
 # Super+C is intentionally not bound: it is clear-notifications in Budgie.
 set -euo pipefail
 
-repo_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-src_dir="$repo_dir/budgie/cmdclipboard"
+repo_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
+src_dir="$repo_dir/modules/03-keyboard/cmdclipboard"
 build_dir="$(mktemp -d)"
 trap 'rm -rf "$build_dir"' EXIT
 
