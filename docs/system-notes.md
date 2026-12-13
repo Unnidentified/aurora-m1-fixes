@@ -18,5 +18,8 @@ These system-level configurations complement the patches and dotfiles in this re
 ## Touchpad Curves (`maccurves`)
 - macOS-like pointer acceleration and momentum scrolling are handled separately by [NayamAmarshe/maccurves](https://github.com/NayamAmarshe/maccurves), which patches `libinput`.
 
+## Screen Locking (`dbus-send` requirement)
+- Budgie's screenlock silently disables swayidle (idle dim/lock, before-sleep gtklock) when `dbus-send` is absent; lid close then suspends without locking (journal: `dbus-send is not found for screenlocking`). Run `scripts/install-dbus-send.sh` for a user-local install, or `sudo dnf install dbus-tools` system-wide. Restart `budgie-daemon` afterwards.
+
 ## Browser DRM (Brave)
 - Widevine CDM (`arm64`) is installed for protected media playback (such as Spotify web).
