@@ -67,7 +67,7 @@ glib-compile-schemas "$HOME/.local/share/glib-2.0/schemas"
   echo "After=graphical-session.target"
   echo ""
   echo "[Service]"
-  echo "ExecStart=/bin/sh -c 'export WAYLAND_DISPLAY=\$(for s in /run/user/1000/wayland-*; do case \"\$s\" in *.lock) continue;; esac; basename \"\$s\"; break; done); exec $bin_dest'"
+  echo "ExecStart=$HOME/.local/bin/aurora-budgie-daemon-launch.sh"
   echo "Environment=LD_PRELOAD=$HOME/.local/lib/nocapsosd.so"
   echo "Environment=LD_LIBRARY_PATH=$lib_dir"
   echo "Environment=XDG_SESSION_TYPE=wayland"
@@ -80,7 +80,12 @@ glib-compile-schemas "$HOME/.local/share/glib-2.0/schemas"
 
 gsettings set org.buddiesofbudgie.budgie-daemon show-osd false
 
+cp "$(dirname "${BASH_SOURCE[0]}")/aurora-budgie-daemon-launch.sh" \
+  "$HOME/.local/bin/aurora-budgie-daemon-launch.sh"
+chmod +x "$HOME/.local/bin/aurora-budgie-daemon-launch.sh"
+
 systemctl --user daemon-reload
+systemctl --user reset-failed aurora-budgie-daemon.service || true
 systemctl --user enable --now aurora-budgie-daemon.service
 
 echo "Patched daemon installed as aurora-budgie-daemon.service, show-osd=false set."
