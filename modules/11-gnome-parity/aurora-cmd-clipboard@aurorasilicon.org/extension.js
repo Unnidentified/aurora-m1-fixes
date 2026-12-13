@@ -1,7 +1,10 @@
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
+import Meta from 'gi://Meta';
+import Shell from 'gi://Shell';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 const IFACE_XML = `
 <node>
@@ -13,6 +16,14 @@ const IFACE_XML = `
     </method>
   </interface>
 </node>`;
+
+// Linux evdev keycodes (ClutterVirtualInputDeviceNative takes evdev codes).
+const KEY_LEFTCTRL = 29;
+const KEY_LEFTSHIFT = 42;
+const KEY_C = 46;
+const KEY_V = 47;
+
+const PENDING_TTL_US = 3_000_000;
 
 const TERMINAL_CLASSES = new Set([
     'ptyxis',
@@ -34,6 +45,27 @@ export default class AuroraCmdClipboardExtension extends Extension {
             ?? global.stage.get_context?.().get_backend?.();
         const seat = backend.get_default_seat();
         this._vkbd = seat.create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE);
+        this._pending = [];
+        this._capturedId = 0;
+        this._pollId = 0;
+        this._idleId = 0;
+
+        this._settings = this.getSettings();
+        Main.wm.addKeybinding(
+            'copy-shortcut',
+            this._settings,
+            Meta.KeyBindingFlags.IGNORE_AUTOREPEAT,
+            Shell.ActionMode.NORMAL,
+            () => this.Copy()
+        );
+        Main.wm.addKeybinding(
+            'paste-shortcut',
+            this._settings,
+            Meta.KeyBindingFlags.NONE,
+            Shell.ActionMode.NORMAL,
+            () => this.Paste()
+        );
+
         this._dbus = Gio.DBusExportedObject.wrapJSObject(IFACE_XML, this);
         this._dbus.export(Gio.DBus.session, '/org/aurora/CmdClipboard');
         this._nameId = Gio.bus_own_name(
@@ -47,6 +79,13 @@ export default class AuroraCmdClipboardExtension extends Extension {
     }
 
     disable() {
+        this._clearWaiters();
+        this._pending = [];
+
+        Main.wm.removeKeybinding('copy-shortcut');
+        Main.wm.removeKeybinding('paste-shortcut');
+        this._settings = null;
+
         if (this._nameId) {
             Gio.bus_unown_name(this._nameId);
             this._nameId = 0;
@@ -77,29 +116,98 @@ export default class AuroraCmdClipboardExtension extends Extension {
         return candidates.some(c => c && TERMINAL_CLASSES.has(c.toLowerCase()));
     }
 
-    _sendShortcut(keyval) {
+    _isSuperPressed() {
+        const [, , mods] = global.get_pointer();
+        return (mods & Clutter.ModifierType.SUPER_MASK) !== 0;
+    }
+
+    _sendShortcut(keyCode) {
         if (!this._vkbd)
             return;
         const shift = this._isTerminal();
         const us = () => GLib.get_monotonic_time();
-        // Ensure Super is released before injecting Ctrl+(Shift)+C/V
-        this._vkbd.notify_keyval(us(), Clutter.KEY_Super_L, Clutter.KeyState.RELEASED);
-        this._vkbd.notify_keyval(us(), Clutter.KEY_Super_R, Clutter.KeyState.RELEASED);
-        this._vkbd.notify_keyval(us(), Clutter.KEY_Control_L, Clutter.KeyState.PRESSED);
+        this._vkbd.notify_key(us(), KEY_LEFTCTRL, Clutter.KeyState.PRESSED);
         if (shift)
-            this._vkbd.notify_keyval(us(), Clutter.KEY_Shift_L, Clutter.KeyState.PRESSED);
-        this._vkbd.notify_keyval(us(), keyval, Clutter.KeyState.PRESSED);
-        this._vkbd.notify_keyval(us(), keyval, Clutter.KeyState.RELEASED);
+            this._vkbd.notify_key(us(), KEY_LEFTSHIFT, Clutter.KeyState.PRESSED);
+        this._vkbd.notify_key(us(), keyCode, Clutter.KeyState.PRESSED);
+        this._vkbd.notify_key(us(), keyCode, Clutter.KeyState.RELEASED);
         if (shift)
-            this._vkbd.notify_keyval(us(), Clutter.KEY_Shift_L, Clutter.KeyState.RELEASED);
-        this._vkbd.notify_keyval(us(), Clutter.KEY_Control_L, Clutter.KeyState.RELEASED);
+            this._vkbd.notify_key(us(), KEY_LEFTSHIFT, Clutter.KeyState.RELEASED);
+        this._vkbd.notify_key(us(), KEY_LEFTCTRL, Clutter.KeyState.RELEASED);
+    }
+
+    _clearWaiters() {
+        if (this._capturedId) {
+            global.stage.disconnect(this._capturedId);
+            this._capturedId = 0;
+        }
+        if (this._pollId) {
+            GLib.source_remove(this._pollId);
+            this._pollId = 0;
+        }
+        if (this._idleId) {
+            GLib.source_remove(this._idleId);
+            this._idleId = 0;
+        }
+    }
+
+    _flushIfReady() {
+        const now = GLib.get_monotonic_time();
+        this._pending = this._pending.filter(item => item.expiresAt > now);
+        if (this._pending.length === 0) {
+            this._clearWaiters();
+            return;
+        }
+        if (this._isSuperPressed())
+            return;
+
+        const items = this._pending.splice(0, this._pending.length);
+        this._clearWaiters();
+        for (const item of items)
+            this._sendShortcut(item.keyCode);
+    }
+
+    _scheduleSend(keyCode) {
+        if (!this._isSuperPressed()) {
+            this._sendShortcut(keyCode);
+            return;
+        }
+
+        if (this._pending.length >= 5)
+            this._pending.shift();
+        this._pending.push({
+            keyCode,
+            expiresAt: GLib.get_monotonic_time() + PENDING_TTL_US,
+        });
+
+        if (!this._capturedId) {
+            this._capturedId = global.stage.connect('captured-event', (_actor, event) => {
+                if (event.type() !== Clutter.EventType.KEY_RELEASE)
+                    return Clutter.EVENT_PROPAGATE;
+                if (!this._idleId) {
+                    this._idleId = GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
+                        this._idleId = 0;
+                        this._flushIfReady();
+                        return GLib.SOURCE_REMOVE;
+                    });
+                }
+                return Clutter.EVENT_PROPAGATE;
+            });
+        }
+
+        if (!this._pollId) {
+            this._pollId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 15, () => {
+                this._flushIfReady();
+                return this._pending.length > 0 ? GLib.SOURCE_CONTINUE : GLib.SOURCE_REMOVE;
+            });
+        }
     }
 
     Copy() {
-        this._sendShortcut(Clutter.KEY_c);
+        this._scheduleSend(KEY_C);
     }
 
     Paste() {
-        this._sendShortcut(Clutter.KEY_v);
+        this._scheduleSend(KEY_V);
     }
 }

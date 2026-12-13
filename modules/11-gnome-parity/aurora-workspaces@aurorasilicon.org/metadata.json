@@ -1,0 +1,7 @@
+{
+  "uuid": "aurora-workspaces@aurorasilicon.org",
+  "name": "Aurora Workspaces",
+  "description": "Compact black workspace squares on the bottom taskbar matching Budgie's workspace switcher.",
+  "shell-version": ["50", "51"],
+  "version": 1
+}

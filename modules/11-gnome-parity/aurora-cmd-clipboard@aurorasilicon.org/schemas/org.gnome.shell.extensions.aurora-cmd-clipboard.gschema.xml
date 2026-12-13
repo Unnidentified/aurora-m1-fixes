@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.aurora-cmd-clipboard"
+          path="/org/gnome/shell/extensions/aurora-cmd-clipboard/">
+    <key name="copy-shortcut" type="as">
+      <default>['&lt;Super&gt;c']</default>
+      <summary>Cmd+C copy shortcut</summary>
+    </key>
+    <key name="paste-shortcut" type="as">
+      <default>['&lt;Super&gt;v']</default>
+      <summary>Cmd+V paste shortcut</summary>
+    </key>
+  </schema>
+</schemalist>

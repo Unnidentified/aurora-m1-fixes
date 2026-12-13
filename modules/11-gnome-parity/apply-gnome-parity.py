@@ -23,6 +23,14 @@ DISABLED_EXTENSIONS = [
     "background-logo@fedorahosted.org",
 ]
 
+LOCAL_EXTENSIONS = [
+    "aurora-cmd-clipboard@aurorasilicon.org",
+    "aurora-workspaces@aurorasilicon.org",
+]
+
+BUDGIE_HIDE_DESKTOPS = [
+    "org.buddiesofbudgie.DisplayConfig.desktop",
+]
 FAVORITE_APPS = [
     "brave-origin-nightly.desktop",
     "org.gnome.Nautilus.desktop",
@@ -31,6 +39,26 @@ FAVORITE_APPS = [
     "t3code.desktop",
     "org.gnome.Ptyxis.desktop",
 ]
+
+
+def hide_budgie_desktop_entries():
+    src_dir = "/usr/share/applications"
+    dst_dir = os.path.expanduser("~/.local/share/applications")
+    os.makedirs(dst_dir, exist_ok=True)
+    for name in BUDGIE_HIDE_DESKTOPS:
+        src = os.path.join(src_dir, name)
+        dst = os.path.join(dst_dir, name)
+        if not os.path.exists(src):
+            continue
+        with open(src, "r", encoding="utf-8") as handle:
+            lines = [
+                line for line in handle.read().splitlines()
+                if not line.startswith("OnlyShowIn=")
+            ]
+        lines.append("OnlyShowIn=Budgie;")
+        with open(dst, "w", encoding="utf-8") as handle:
+            handle.write("\n".join(lines) + "\n")
+        print(f"==> Hid {name} outside Budgie via {dst}")
 
 
 def gnome_major_version():
@@ -83,12 +111,18 @@ def main():
     for uuid in EXTENSIONS:
         install_ego_extension(uuid, major, ext_dir)
 
-    cmd_clip_src = os.path.join(mod_dir, "aurora-cmd-clipboard@aurorasilicon.org")
-    cmd_clip_dst = os.path.join(ext_dir, "aurora-cmd-clipboard@aurorasilicon.org")
-    if os.path.exists(cmd_clip_dst):
-        shutil.rmtree(cmd_clip_dst)
-    shutil.copytree(cmd_clip_src, cmd_clip_dst)
-    print(f"==> Installed {cmd_clip_dst}")
+    for uuid in LOCAL_EXTENSIONS:
+        src = os.path.join(mod_dir, uuid)
+        dst = os.path.join(ext_dir, uuid)
+        if os.path.exists(dst):
+            shutil.rmtree(dst)
+        shutil.copytree(src, dst)
+        schemas = os.path.join(dst, "schemas")
+        if os.path.isdir(schemas):
+            subprocess.run(["glib-compile-schemas", schemas], check=True)
+        print(f"==> Installed {dst}")
+
+    hide_budgie_desktop_entries()
 
     dtp_schemas = os.path.join(ext_dir, "dash-to-panel@jderose9.github.com", "schemas")
 
@@ -121,13 +155,16 @@ def main():
     gset("org.gnome.desktop.peripherals.touchpad", "two-finger-scrolling-enabled", "true")
     gset("org.gnome.desktop.peripherals.touchpad", "disable-while-typing", "true")
 
-    # Shell extensions & pinned apps
+    # Shell extensions, pinned apps & workspace/overlay parity
+    gset("org.gnome.mutter", "overlay-key", "''")
+    gset("org.gnome.mutter", "dynamic-workspaces", "false")
+    gset("org.gnome.desktop.wm.preferences", "num-workspaces", "4")
     gset("org.gnome.shell", "favorite-apps", repr(FAVORITE_APPS))
     gset("org.gnome.shell", "disabled-extensions", repr(DISABLED_EXTENSIONS))
     gset(
         "org.gnome.shell",
         "enabled-extensions",
-        repr(EXTENSIONS + ["aurora-cmd-clipboard@aurorasilicon.org"]),
+        repr(EXTENSIONS + LOCAL_EXTENSIONS),
     )
     gset("org.gnome.shell.keybindings", "toggle-message-tray", "[]")
 
@@ -178,24 +215,12 @@ def main():
     }
     gset(dtp, "panel-element-positions", "'" + json.dumps(elem_pos) + "'", dtp_schemas)
 
-    # Custom keybindings: Linshot + Cmd+C/V
+    # Custom keybindings: Linshot (Cmd+C/V handled natively by aurora-cmd-clipboard)
     linshot = os.path.expanduser("~/.local/bin/linshot")
     base = "/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings"
     bindings = [
         ("custom0", "Linshot full screenshot", f"{linshot} full", "<Super><Shift>3"),
         ("custom1", "Linshot region screenshot", f"{linshot} region", "<Super><Shift>4"),
-        (
-            "custom2",
-            "Cmd+C copy",
-            "gdbus call --session --dest org.aurora.CmdClipboard --object-path /org/aurora/CmdClipboard --method org.aurora.CmdClipboard.Copy",
-            "<Super>c",
-        ),
-        (
-            "custom3",
-            "Cmd+V paste",
-            "gdbus call --session --dest org.aurora.CmdClipboard --object-path /org/aurora/CmdClipboard --method org.aurora.CmdClipboard.Paste",
-            "<Super>v",
-        ),
     ]
     paths = [f"{base}/{cid}/" for cid, _, _, _ in bindings]
     gset("org.gnome.settings-daemon.plugins.media-keys", "custom-keybindings", repr(paths))
@@ -204,6 +229,12 @@ def main():
         gset(p, "name", repr(name))
         gset(p, "command", repr(cmd))
         gset(p, "binding", repr(key))
+
+    if "gnome" in os.environ.get("XDG_CURRENT_DESKTOP", "").lower():
+        subprocess.run(
+            ["systemctl", "--user", "stop", "aurora-color.service"],
+            check=False,
+        )
 
     print("GNOME 1:1 Budgie parity configured. Budgie remains available at GDM login.")
 
