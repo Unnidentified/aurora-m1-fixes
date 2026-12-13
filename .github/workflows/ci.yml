@@ -45,12 +45,12 @@ jobs:
 
       - name: Check shell scripts
         run: |
-          bash -n budgie/nocapsosd/install.sh patches/labwc/rollback.sh scripts/apply-gsettings.sh
-          shellcheck budgie/nocapsosd/install.sh patches/labwc/rollback.sh scripts/apply-gsettings.sh
+          bash -n budgie/brightnessoff/install.sh budgie/nocapsosd/install.sh patches/labwc/rollback.sh scripts/apply-gsettings.sh
+          shellcheck budgie/brightnessoff/install.sh budgie/nocapsosd/install.sh patches/labwc/rollback.sh scripts/apply-gsettings.sh
 
       - name: Check Python watcher syntax
         run: |
-          python3 -m py_compile patches/labwc/aurora-swipe-binds
+          python3 -m py_compile budgie/brightnessoff/aurora-brightness-off.py patches/labwc/aurora-swipe-binds
 
       - name: Validate TOML config and patch files
         run: |
