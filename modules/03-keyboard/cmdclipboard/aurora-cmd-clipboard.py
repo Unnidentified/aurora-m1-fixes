@@ -1,15 +1,12 @@
 #!/usr/bin/env python3
-"""Make Super+V paste like macOS Cmd+V, in apps and in terminals.
+"""Make Super+V paste and Super+C copy like macOS Cmd+V / Cmd+C.
 
-labwc binds Super+V to this script (see install.sh dconf binds). The
-script asks aurora-focused-app which window is focused: terminal
-windows get bracketed-paste insertion, every other window gets Ctrl+V.
-Synthetic keys are sent with wtype (Wayland virtual keyboard).
+labwc binds Super+V and Super+C to this script (see install.sh dconf binds).
+The script asks aurora-focused-app which window is focused: terminal
+windows get bracketed-paste insertion (or Ctrl+Shift+C for copy), every
+other window gets Ctrl+V / Ctrl+C. Synthetic keys are sent with wtype.
 
 Usage: aurora-cmd-clipboard.py paste|copy|cut
-Only paste is bound by default: Super+C is already clear-notifications
-in Budgie's wm keybindings, so copy/cut binds are intentionally not
-installed. The modes exist for manual use and future opt-in binds.
 """
 
 import os

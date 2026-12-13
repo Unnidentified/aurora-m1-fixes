@@ -20,7 +20,7 @@ Run after all modules. Every line must pass.
 8. Shift+2 types `@`, Shift+3 types the pound sign, key left of 1 types the section sign.
 9. Hold a letter: repeat starts after about half a second, then ticks slowly (about 12 per second).
 10. Caps Lock shows no popup.
-11. Cmd+V (`Super+V`) pastes in a normal app and in the terminal (text appears, nothing runs).
+11. Cmd+C copies and Cmd+V (`Super+V`) pastes in a normal app and in the terminal (text appears, nothing runs).
 12. Scroll in Files does not crawl. One two-finger swipe back works in Brave.
 13. Three-finger swipe changes workspace.
 

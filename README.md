@@ -7,6 +7,14 @@ Everything needed to rebuild this exact setup from zero: **Aurora Fedora Remix 4
 
 The repo holds the steps, scripts, and custom source code. The backup zip holds the machine-specific payloads those steps need. Folder names match 1 to 1: every folder in `modules/` here has the same name in the zip. A fresh agent with only this repo link and the downloaded backup folder can rebuild the machine by following [GUIDE-INSTALL.md](GUIDE-INSTALL.md).
 
+## Screenshots
+
+![Desktop taskbar with Gruvbox-Mono icons](docs/screenshots/desktop.png)
+
+![Budgie menu with matching Gruvbox-Mono icons](docs/screenshots/menu.png)
+
+Wallpaper: [docs/screenshots/wallpaper.jpg](docs/screenshots/wallpaper.jpg)
+
 ## Modules
 
 Each module is independent. Install all, or skip any. If a module needs another, its README says so at the top.
