@@ -8,6 +8,13 @@ gsettings set org.gnome.desktop.interface gtk-theme 'Pocillo-dark'
 gsettings set org.gnome.desktop.interface font-name 'Adwaita Sans 11'
 gsettings set org.gnome.desktop.interface text-scaling-factor 1.046
 
+# Keyboard parity with macOS: British layout, 500ms initial repeat delay
+# then about 83ms repeat (12/s). labwc reads repeat from rc.xml instead;
+# budgie/keyboardrepeat keeps it inserted across bridge rewrites.
+gsettings set org.gnome.desktop.input-sources sources "[('xkb', 'gb')]"
+gsettings set org.gnome.desktop.peripherals.keyboard delay 500
+gsettings set org.gnome.desktop.peripherals.keyboard repeat-interval 83
+
 # Touchpad
 gsettings set org.gnome.desktop.peripherals.touchpad accel-profile 'adaptive'
 gsettings set org.gnome.desktop.peripherals.touchpad disable-while-typing true

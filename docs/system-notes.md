@@ -15,6 +15,11 @@ These system-level configurations complement the patches and dotfiles in this re
 ## Screenshots
 - **Flameshot (Flatpak):** Bound to `Super+Shift+3` (full screen) and `Super+Shift+4` (region) via Budgie's bridged custom keybindings, saving to `~/Pictures/Screenshots`.
 
+## Keyboard Parity (macOS)
+- Layout: British (`xkb gb`, matching macOS `com.apple.keylayout.British` and the ISO keyboard). Karabiner on macOS was stock (no remapping), and Linux hid-apple defaults (no ctrl/cmd/opt swaps, `fnmode` auto) already match; Super is Cmd for the bridged shortcuts in `scripts/apply-gsettings.sh`.
+- Key repeat: 500ms initial delay, then 83ms (12/s), matching macOS repeat timing. The labwc bridge does not sync GNOME repeat settings and drops `repeatRate`/`repeatDelay` from rc.xml on rewrite, so `budgie/keyboardrepeat/` runs a watcher that re-inserts them after each bridge write.
+- Deliberate deviations: workspace switching stays on Super+Ctrl+arrow / Super+PageUp-Down (macOS uses plain Ctrl+arrow, which would break Ctrl+arrow word navigation in Linux editors; macOS word navigation is Cmd/Alt+arrow).
+
 ## Touchpad Curves (`maccurves`)
 - macOS-like pointer acceleration and momentum scrolling are handled separately by [NayamAmarshe/maccurves](https://github.com/NayamAmarshe/maccurves), which patches `libinput`.
 

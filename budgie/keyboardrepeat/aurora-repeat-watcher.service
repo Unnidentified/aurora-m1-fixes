@@ -1,0 +1,11 @@
+[Unit]
+Description=Keep macOS key repeat (12/s after 500ms) in labwc rc.xml
+After=graphical-session.target
+
+[Service]
+ExecStart=%h/.local/bin/aurora-repeat-watcher.py
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=default.target
