@@ -20,3 +20,6 @@ These system-level configurations complement the patches and dotfiles in this re
 
 ## Browser DRM (Brave)
 - Widevine CDM (`arm64`) is installed for protected media playback (such as Spotify web).
+
+## Displays Settings (Aurora Displays, #13)
+- Budgie Control Center has no display panel on Wayland/labwc (its panels use the Mutter DisplayConfig interface, which labwc does not provide; `gnome-control-center` also refuses to run outside GNOME/Unity). Aurora ships `org.aurora.Displays` (`/usr/local/bin/aurora-displays`, already in Budgie menu favorites) which fills the role: eDP-1 enabled, resolution, refresh, scale, rotation, primary display, plus Night Light and True Tone tabs, applied through Budgie's display service. Verified launching and reading the current mode (3476x2256, 120 Hz, 2x) on 2026-12-13. Other GNOME-only panels missing in Budgie: color (covered by colord + `aurora-color`), privacy (partly in the lock panel), search (Budgie menu), wellbeing (partly usage panel), online-accounts, wacom (no hardware); bluetooth/about/system/users exist under Budgie names (wifi, info-overview, user-accounts).
