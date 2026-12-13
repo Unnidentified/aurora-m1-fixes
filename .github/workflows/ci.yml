@@ -45,8 +45,8 @@ jobs:
 
       - name: Check shell scripts
         run: |
-          bash -n budgie/brightnessoff/install.sh budgie/keyboardrepeat/install.sh budgie/nocapsosd/install.sh patches/labwc/rollback.sh scripts/apply-gsettings.sh scripts/install-dbus-send.sh scripts/sync-gruvbox-icon-sizes.sh
-          shellcheck budgie/brightnessoff/install.sh budgie/keyboardrepeat/install.sh budgie/nocapsosd/install.sh patches/labwc/rollback.sh scripts/apply-gsettings.sh scripts/install-dbus-send.sh scripts/sync-gruvbox-icon-sizes.sh
+          bash -n budgie/brightnessoff/install.sh budgie/keyboardrepeat/install.sh budgie/nocapsosd/install.sh patches/labwc/rollback.sh scripts/apply-gsettings.sh scripts/install-dbus-send.sh scripts/install-osd-daemon.sh scripts/sync-gruvbox-icon-sizes.sh
+          shellcheck budgie/brightnessoff/install.sh budgie/keyboardrepeat/install.sh budgie/nocapsosd/install.sh patches/labwc/rollback.sh scripts/apply-gsettings.sh scripts/install-dbus-send.sh scripts/install-osd-daemon.sh scripts/sync-gruvbox-icon-sizes.sh
 
       - name: Check Python watcher syntax
         run: |
