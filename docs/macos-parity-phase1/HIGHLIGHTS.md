@@ -13,9 +13,12 @@ relative to this archive root (`phase1-macos-parity/`).
   `xnu-13432.60.57~99/RELEASE_ARM64_T6000`, arm64.
 - Firmware: system `20457.60.65.0.1` (see `00-baseline/host.txt`,
   `00-baseline/system_profiler-hardware.txt`).
-- Method: `capture-phase1.sh` (included in the tarball) — non-sudo only.
-  `sudo -n true` fails (`sudo_noninteractive_exit=1`), so root-only items
-  are listed in `SUDO-FOLLOWUPS.txt`, not silently skipped.
+- Method: `capture-phase1.sh` (included in the tarball) — non-sudo only
+  (`sudo -n true` fails, `sudo_noninteractive_exit=1`). Sudo follow-ups
+  were then run 2026-12-13 with SIP disabled (`csrutil status: disabled`,
+  `spctl`: assessments disabled — `00-baseline/sip-sudo.txt`); the
+  password was supplied via T3 Code's secure secret card and is not
+  recorded in any file. Remaining gaps are in `SUDO-FOLLOWUPS.txt`.
 - Redaction: machine serial / IOPlatformUUID / provisioning UDID / MLB
   serial / battery serial / panel serial / camera Unique ID / all MAC
   addresses / NVRAM boot-volume GUIDs / username in paths were replaced
@@ -99,7 +102,10 @@ Color (the portable artifact):
   (raw values in `ioreg-clcd.txt`; divide by 65536 for 16.16 fixed point
   where applicable). `defaults-universalaccess.txt` holds Reduce
   transparency/motion style toggles. No `com.apple.CoreBrightness`
-  domain (`defaults-corebrightness.txt`).
+  domain (`defaults-corebrightness.txt`). Sudo-only NVRAM adds two keys
+  with no non-sudo counterpart: `backlight-nits = 0x00543edb`
+  (5521115; /65536 = 84.25 — units unconfirmed, likely 16.16 nits at
+  capture brightness) and `battery-health` JSON (see 02).
 
 Linux contrast (from `aurora-m1-fixes/budgie/config/display-config-shim.toml`):
 the shim currently forces 3476x2256 @ 120 Hz (refresh 120001) at 2.0x.
@@ -113,7 +119,10 @@ Files: `02-power/` (pmset-g.txt, pmset-custom.txt, pmset-assertions.txt,
 pmset-batt.txt, pmset-ps.txt, pmset-therm.txt, pmset-log-tail.txt,
 system_profiler-power.txt, ioreg-battery.txt, ioreg-power.txt,
 ioreg-smc.txt, sysctl-thermal.txt, powermetrics-probe.txt,
-powermetrics-note.txt).
+powermetrics-note.txt; sudo additions: powermetrics-sudo.txt,
+powermetrics-samplers-probe.txt, pmset-log-sudo-full.txt,
+pmset-log-sudo-tail2000.txt, pmset-log-sleepwake.txt,
+ioreg-smc-sudo.txt).
 
 Current policy (`pmset -g custom`; identical AC/Battery except display):
 - `hibernatemode 0` (RAM sleep only, no hibernatefile writes in normal
@@ -140,6 +149,8 @@ Battery (`system_profiler-power.txt`, `ioreg-battery.txt`):
   do not conflate). At capture: 28% charge, not charging (on battery),
   pack voltage 11108 mV. `Amperage` reads as unsigned-wrapped negative
   while discharging.
+- Sudo NVRAM `battery-health` JSON corroborates firmware health
+  (`Maximum Capacity Percent: 91`, `ncc: 87`) — `00-baseline/nvram-sudo.txt`.
 - No charge-limit (80%) NVRAM/setting was found in the readable dumps;
   macOS charge limiting uses the SMC/`pmset` offline mechanisms —
   Phase 2: compare against the Linux 80% cap (`docs/system-notes.md`)
@@ -149,11 +160,24 @@ Thermal/SMC:
 - `pmset -g therm`: no thermal/performance warnings recorded.
 - SMC/PMU sensors surface as `AppleSMCKeysEndpoint` HID services
   (see `03-input/hidutil-list.txt`: PMU ibuck/vbuck/tdie/tdev nodes)
-  and `AppleSMC (3.1.9)` kext. Fan/temperature *values* need sudo
-  `powermetrics` (corrected command in `powermetrics-note.txt`:
-  `sudo powermetrics -A -n 5 -i 1000 --show-pstates --show-plimits`).
-  The probe file only proves the sampler name in the first pass
-  (`smc`) does not exist on this build — re-probe with sudo.
+  and `AppleSMC (3.1.9)` kext.
+- Sudo `powermetrics -A -n 5 -i 1000 --show-pstates --show-plimits`
+  (`02-power/powermetrics-sudo.txt`, idle): thermal pressure
+  **Nominal** in every sample; no plimits recorded. Combined
+  CPU+GPU+ANE power ranged 262 mW–3.06 W across 1 s samples (first
+  sample carries powermetrics' own startup load); a clean idle sample
+  read CPU 144 mW, GPU 19 mW, ANE 0 mW (163 mW combined). P0-cluster
+  HW active 1870 MHz at 12.8% residency (dominant bin 1752 MHz),
+  E-cluster 1089 MHz at 19.6%, GPU 480 MHz at 2.8% residency.
+- Honest limit: fan RPM / per-sensor temperatures are **not exposed**
+  by powermetrics text mode on this build (no `smc` sampler:
+  `powermetrics-samplers-probe.txt`) and the sudo SMC ioreg dump
+  (`ioreg-smc-sudo.txt`) contains zero fan keys. Values need a
+  dedicated SMC tool (none installed) — tracked as remaining gap.
+- Sleep history (`pmset-log-sudo-full.txt`, 18671 lines; extracts in
+  `pmset-log-sleepwake.txt`): `Total Sleep/Wakes since boot … :4`
+  (boot 2026-12-12 21:08 +0100). Few sleeps this boot — lid-close /
+  deep-sleep behaviour for #8 still needs a dedicated cycle test.
 
 ## 03 Input: trackpad / keyboard / HID
 
@@ -202,8 +226,10 @@ ioreg-gpu2.txt, system_profiler-graphics2.txt).
 - CPU: Apple M1 Pro, 6P + 2E (`hw.perflevel0` Performance: L1i 192KB,
   L1d 128KB, L2 12MB shared by 3; `hw.perflevel1` Efficiency: L1i 128KB,
   L1d 64KB, L2 4MB by 2). No turbo/C-state sysctl knobs on this OS —
-  frequency/P-state behaviour is firmware + XCPM, observable only via
-  sudo `powermetrics --show-pstates` (gap above). Linux analogue is
+  frequency/P-state behaviour is firmware + XCPM; idle behaviour is
+  now captured via sudo `powermetrics --show-pstates` (see 02:
+  P0 1870 MHz, E 1089 MHz, bins listed) — load behaviour still open.
+  Linux analogue is
   `tuned-ppd` P-core boost capping (system-notes) — target behaviour,
   not a copyable parameter.
 - GPU: 14 cores, `AGXAcceleratorG13X` / Metal 4
@@ -234,16 +260,29 @@ networksetup-hardwareports.txt, ioreg-camera.txt, ioreg-ambient.txt).
 - Ambient light: see 01 (ALSS 4-channel). No separate readable lux
   curve; `defaults-ambientdisplay.txt` domain absent.
 
-## Gaps requiring sudo (run on macOS, append to this issue)
+## Gaps (updated after sudo run)
 
-See `SUDO-FOLLOWUPS.txt`. Highest value first:
-1. `sudo powermetrics -A -n 5 -i 1000 --show-pstates --show-plimits`
-   (SMC temps/fans, CPU/GPU power, P-states) + under synthetic load.
-2. `sudo pmset -g log` across a lid-close/deep-sleep/resume cycle
-   (feeds #8): record wake reason, `hibernatemode 0` standby behaviour.
-3. `sudo nvram -p` full dump diff vs the non-sudo capture.
-4. `sudo system_profiler SPiBridgeDataType` (Touch ID / Secure Enclave
-   inventory for Linux `libfprint` expectations).
+Done with sudo (2026-12-13, SIP disabled):
+- `sudo powermetrics -A … --show-pstates --show-plimits` idle baseline
+  (`02-power/powermetrics-sudo.txt`): Nominal pressure, idle power
+  samples, P-state bins. Fan RPM not exposed (see 02).
+- `sudo nvram -p` (`00-baseline/nvram-sudo.txt`): exactly two extra
+  keys vs non-sudo — `backlight-nits`, `battery-health`.
+- `sudo pmset -g log` full (`02-power/pmset-log-sudo-full.txt`).
+- `sudo system_profiler SPiBridgeDataType`
+  (`05-…/system_profiler-spibridge-sudo.txt`): mBoot
+  20457.60.65.0.1, Secure Boot Permissive, SIP Disabled, SSV Enabled,
+  CTRR Disabled, Allow All Kernel Extensions Yes. (Boot UUID redacted.)
+
+Still open (need directed tests, not just elevation):
+1. `powermetrics` under synthetic CPU/GPU load (fan/thermal curve,
+   sustained clocks) — plus an SMC tool (`istats`/`smctool`, none
+   installed) for fan RPM / sensor temps.
+2. `sudo pmset -g log` across an actual lid-close → deep-sleep →
+   resume cycle (feeds #8): wake reason + `hibernatemode 0` standby
+   timing. Only 4 sleep/wakes recorded this boot.
+3. VideoToolbox hardware encode/decode capability probe (media
+   parity) — needs a dedicated checker, not system_profiler.
 
 ## Preliminary Phase 2 mapping (non-binding — Phase 2 decides)
 
@@ -264,7 +303,11 @@ See `SUDO-FOLLOWUPS.txt`. Highest value first:
 Commands: everything in `capture-phase1.sh`, plus follow-ups
 (AppleBacklightDisplay/IODisplayConnect probes, Overrides listing +
 `610/a04e` plutil, CoreBrightness/windowserver defaults,
-powermetrics help, CLCD ALSS greps, `icc_curv` probe, HID curve greps).
+powermetrics help, CLCD ALSS greps, `icc_curv` probe, HID curve greps),
+then the sudo batch (SIP disabled): `csrutil status`, `spctl --status`,
+`sudo nvram -p`, `sudo powermetrics -A -n 5 -i 1000 --show-pstates
+--show-plimits`, `sudo pmset -g log`, `sudo system_profiler
+SPiBridgeDataType`, `sudo ioreg -c AppleSMCKeysEndpoint`.
 Stdout/stderr + exit codes are recorded at the top of each capture file
 (`$ <cmd>` first line). Re-run: `./capture-phase1.sh phase1-macos-parity`
 from the archive root parent (non-sudo; ~1 min).
