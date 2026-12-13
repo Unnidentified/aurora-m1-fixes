@@ -138,3 +138,74 @@ MacOS lid/sleep evidence (AUDIT §2 for log statistics):
   wake follows system defaults on this install. Session-lock and
   screensaver inhibitors under Budgie remain Linux-side evidence
   to gather (active inhibitors, logind/sys-session behaviour).
+
+## #10 macOS key mapping audit (Phase 1 of the issue)
+
+Active layout (`supplement/issues/issue10-keyboard-prefs.txt`):
+`com.apple.keylayout.British` (KeyboardLayout ID 2) plus
+PressAndHold input method. No `com.apple.keyboard.fnState`, no
+`com.apple.keyboard.modifiermapping` keys in NSGlobalDomain (both
+absent — system defaults apply); `com.apple.keyboard` domain itself
+absent (Phase 1). `hidutil property --get TargetPointerSpeed`
+returns (null) for every service (all ~160 lines in the raw file).
+
+Symbolic hotkeys: full dump in
+`supplement/issues/issue10-symbolichotkeys.txt` (163 lines;
+7 entries `enabled=1`, 19 `enabled=0`). Extract enabled IDs on
+Linux side from that file directly.
+
+Karabiner-Elements: installed (`~/.config/karabiner/karabiner.json`
+410 bytes, `/Library/Application Support/org.pqrs/` present) but
+stock: one selected "Default profile", 0 complex-modification
+rules, only `virtual_hid_keyboard.keyboard_type_v2` present, and no
+Karabiner process running at capture
+(`supplement/issues/issue10-karabiner-summary.txt`). No custom
+remapping is in effect.
+
+Keyboard HID usages (`supplement/issues/issue10-14-usage-pairs.txt`,
+decoded page<<32|usage): page 7 (Consumer) 236 usages incl.
+brightness 111/112 and mute 226 (volume up/down 233/234 absent from
+the advertised list), page 12 usage 184, page 255 usage 3. Repeat
+timing (effective layer): initial 500 ms, repeat ~83.3 ms
+(`supplement/hid-defaults-template.txt`). Trackpad/keyboard
+preference layers: AUDIT §3. `apply-gsettings.sh` macOS-style
+Super shortcuts on the Linux side are the comparison baseline —
+full diffing is Phase 2 work on Linux.
+
+## #13 Missing Displays panel in Budgie settings
+
+MacOS reference for what a Displays pane controls here (values in
+AUDIT §1): resolution/scaling (1512x982 @2x default; 7 scaled
+framebuffers), refresh/ProMotion (120 Hz VRR preferred; 60/48/50 Hz
+elements), auto-brightness (enabled, curve + 78.5 lux threshold),
+Night Shift (schedule 22:00–07:00, CCT target 5028.764, off at
+capture), True Tone (enabled), per-panel ICC profile. System
+Settings pane enumeration via AppleScript returned no output on
+this build (automation permission/OSAX warning —
+`supplement/issues/issue13-settings-panes.txt`), so no pane
+inventory is claimed from macOS. Why Budgie Control Center lacks
+the panel is Linux-side evidence (packages/backend) — not
+observable from macOS.
+
+## #14 Brightness keys reaching 0 (backlight off)
+
+Evidence available without mutating the live display session:
+
+- Keyboard advertises HID Consumer brightness usages 111
+  (brightness-down) and 112 (brightness-up) in
+  `SupportedKeyboardUsagePairs`
+  (`supplement/issues/issue10-14-usage-pairs.txt`).
+- Display path exposes digital dimming state:
+  `IOMFBDigitalDimmingLevel=65536` at capture (full) plus
+  `Brightness_Scale=70313`, `BLNitsCap=29779522`
+  (`supplement/issues/issue14-clcd-brightness.txt`, AUDIT §1).
+- Current level `BrightnessLevelNits=356.4244`; auto-brightness
+  curve minimum point is Backlight 74.87021 at Lux 0 (ALS curve,
+  not the manual key floor) — AUDIT §1.
+- Bezel prefs: `kDim=1`, `kDimTime=10`
+  (`supplement/issues/issue14-bezel.txt`).
+Not performed: repeatedly pressing brightness-down to observe the
+0 floor live (would mutate the active session). The issue's
+macOS-baseline claim (keys reach 0) is user-reported; the HID +
+dimming evidence above is consistent with a 0-capable path, and
+the enforcing floor on Linux must be isolated there.
