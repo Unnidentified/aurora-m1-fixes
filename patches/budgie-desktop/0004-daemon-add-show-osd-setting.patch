@@ -1,0 +1,80 @@
+From ce88dc1e349d7990c7197735cfcda4c3d79dd3a3 Mon Sep 17 00:00:00 2001
+From: Unnidentified <107312024+Unnidentified@users.noreply.github.com>
+Date: Sun, 13 Dec 2026 12:27:48 +0100
+Subject: [PATCH] daemon: Add show-osd setting
+
+Add a show-osd boolean (default true) to a new org.buddiesofbudgie.budgie-daemon schema and skip displaying the OSD window in OSDManager.Show when it is false. The setting is read on every Show call, so it applies immediately. Volume, brightness and lock-key adjustments themselves are unaffected.
+
+Assisted-by: Muse:muse-ember-1.1
+Signed-off-by: Unnidentified <107312024+Unnidentified@users.noreply.github.com>
+---
+ src/daemon/meson.build                                 |  5 +++++
+ .../org.buddiesofbudgie.budgie-daemon.gschema.xml      | 10 ++++++++++
+ src/daemon/osd.vala                                    |  6 ++++++
+ 3 files changed, 21 insertions(+)
+ create mode 100644 src/daemon/org.buddiesofbudgie.budgie-daemon.gschema.xml
+
+diff --git a/src/daemon/meson.build b/src/daemon/meson.build
+index 028a3cb..c1f4cd7 100644
+--- a/src/daemon/meson.build
++++ b/src/daemon/meson.build
+@@ -147,4 +147,9 @@ install_data(
+     install_dir: join_paths(datadir, 'glib-2.0', 'schemas')
+ )
+ 
++install_data(
++    files('org.buddiesofbudgie.budgie-daemon.gschema.xml'),
++    install_dir: join_paths(datadir, 'glib-2.0', 'schemas')
++)
++
+ budgie_pot_targets += budgie_brightness_helper
+diff --git a/src/daemon/org.buddiesofbudgie.budgie-daemon.gschema.xml b/src/daemon/org.buddiesofbudgie.budgie-daemon.gschema.xml
+new file mode 100644
+index 0000000..2edfb1c
+--- /dev/null
++++ b/src/daemon/org.buddiesofbudgie.budgie-daemon.gschema.xml
+@@ -0,0 +1,10 @@
++<?xml version="1.0" encoding="UTF-8"?>
++<schemalist gettext-domain="budgie-desktop">
++	<schema path="/org/buddiesofbudgie/budgie-daemon/" id="org.buddiesofbudgie.budgie-daemon">
++		<key type="b" name="show-osd">
++			<default>true</default>
++			<summary>Show on-screen display</summary>
++			<description>Show the on-screen display overlay for volume, brightness and lock-key changes</description>
++		</key>
++	</schema>
++</schemalist>
+diff --git a/src/daemon/osd.vala b/src/daemon/osd.vala
+index 4226667..6cfa69e 100644
+--- a/src/daemon/osd.vala
++++ b/src/daemon/osd.vala
+@@ -182,6 +182,7 @@ namespace Budgie {
+ 	public class OSDManager {
+ 		private OSD? osd_window = null;
+ 		private uint32 expire_timeout = 0;
++		private Settings osd_settings;
+ 
+ 		// Signal to notify when OSD service is ready
+ 		public signal void ready();
+@@ -191,6 +192,7 @@ namespace Budgie {
+ 		[DBus (visible=false)]
+ 		public OSDManager() {
+ 			osd_window = new OSD();
++			osd_settings = new Settings("org.buddiesofbudgie.budgie-daemon");
+ 		}
+ 
+ 		/**
+@@ -240,6 +242,10 @@ namespace Budgie {
+ 		* monitor: int32 The monitor to display the OSD on (currently ignored)
+ 		*/
+ 		public void Show(HashTable<string,Variant> params) throws DBusError, IOError {
++			if (!osd_settings.get_boolean("show-osd")) {
++				return;
++			}
++
+ 			string? icon_name = null;
+ 			string? label = null;
+ 
+-- 
+2.56.1
+
