@@ -1,41 +1,17 @@
 # 09 Apps
 
-Brave with working profile and DRM, LocalSend file sharing, Flatpak apps.
+Brave Nightly with working profile and DRM, LocalSend file sharing, Flatpak apps.
 
 ## Install
 
-1. Brave (needs sudo for the repo package):
+Run `bash modules/09-apps/install.sh` (asks for sudo). It automates:
 
-   ```sh
-   sudo dnf install -y brave-origin-nightly
-   ```
-
-   Exact package on the original machine: `brave-origin-nightly` from the Brave rpm repo (the dnf install also pulls `brave-keyring`).
-
-2. Restore the Brave profile from the zip (private data: logins and history included, keep the zip private):
-
-   ```sh
-   mkdir -p ~/.config/BraveSoftware
-   rsync -a "$BACKUP_DIR/09-apps/BraveSoftware/" ~/.config/BraveSoftware/
-   ```
-
-   Cache folders were left out of the zip on purpose. Brave rebuilds them.
-
-3. Widevine DRM (for Spotify web playback): open Brave settings, Extensions, make sure Widevine is enabled. The component downloads once on first use. Nothing to copy.
-
-4. Flatpak apps (list in the zip file `09-apps/flatpak-apps.txt`):
-
-   ```sh
-   flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-   while read -r app; do flatpak install -y flathub "$app"; done < "$BACKUP_DIR/09-apps/flatpak-apps.txt"
-   ```
-
-5. LocalSend firewall ports (needs sudo):
-
-   ```sh
-   sudo firewall-cmd --permanent --zone=public --add-port=53317/tcp --add-port=53317/udp
-   sudo firewall-cmd --reload
-   ```
+1. Configure `/etc/yum.repos.d/brave-browser-nightly.repo` (from `modules/09-apps/brave-browser-nightly.repo`) and install `brave-origin-nightly`.
+2. Restore the Brave profile from `$BACKUP_DIR/09-apps/BraveSoftware/` (private data: logins and history included, keep the zip private). Caches, crash reports, and lock files are excluded and rebuilt on launch.
+3. Restore `mimeapps.list` if non-empty.
+4. Add Flathub and install Flatpak apps from `$BACKUP_DIR/09-apps/flatpak-apps.txt`.
+5. Open firewalld ports `53317/tcp` and `53317/udp` in zone `public` for LocalSend.
+6. Widevine DRM (for Spotify web playback): open Brave settings, Extensions, and make sure Widevine is enabled (downloads on first use).
 
 ## Depends on
 

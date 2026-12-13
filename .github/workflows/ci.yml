@@ -32,10 +32,41 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Compile nocapsosd shim
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwayland-dev wayland-protocols libdrm-dev pkg-config
+
+      - name: Compile C shims and helpers
         run: |
           gcc -shared -fPIC -O2 -Wall -Wextra -Werror \
             modules/03-keyboard/nocapsosd/nocapsosd.c -o /tmp/nocapsosd.so
+          gcc -O2 -Wall -Wextra -Werror \
+            $(pkg-config --cflags libdrm) \
+            modules/05-display-power/displaycolor/aurora-ctm-helper.c \
+            $(pkg-config --libs libdrm) -lm -o /tmp/aurora-ctm-helper
+          tmp="$(mktemp -d)"
+          wayland-scanner client-header \
+            modules/03-keyboard/cmdclipboard/wlr-foreign-toplevel-management-unstable-v1.xml \
+            "$tmp/wlr-foreign-toplevel-management-unstable-v1-client-protocol.h"
+          wayland-scanner private-code \
+            modules/03-keyboard/cmdclipboard/wlr-foreign-toplevel-management-unstable-v1.xml \
+            "$tmp/wlr-foreign-toplevel-management-unstable-v1-protocol.c"
+          gcc -O2 -Wall -Wextra -Werror -I"$tmp" \
+            modules/03-keyboard/cmdclipboard/aurora-focused-app.c \
+            "$tmp/wlr-foreign-toplevel-management-unstable-v1-protocol.c" \
+            $(pkg-config --cflags --libs wayland-client) -o "$tmp/aurora-focused-app"
+          wayland-scanner client-header \
+            modules/05-display-power/brightnessoff/wlr-output-power-management-unstable-v1.xml \
+            "$tmp/wlr-output-power-management-unstable-v1-client-protocol.h"
+          wayland-scanner private-code \
+            modules/05-display-power/brightnessoff/wlr-output-power-management-unstable-v1.xml \
+            "$tmp/wlr-output-power-management-unstable-v1-protocol.c"
+          gcc -O2 -Wall -Wextra -Werror -I"$tmp" \
+            modules/05-display-power/brightnessoff/aurora-dpms.c \
+            "$tmp/wlr-output-power-management-unstable-v1-protocol.c" \
+            $(pkg-config --cflags --libs wayland-client) -o "$tmp/aurora-dpms"
+          rm -rf "$tmp"
 
       - name: Check shell scripts
         run: |
@@ -45,9 +76,14 @@ jobs:
       - name: Check Python syntax
         run: |
           find modules -name '*.py' -exec python3 -m py_compile {} +
-          python3 -m py_compile modules/01-core-session/labwc/aurora-swipe-binds
+          python3 -m py_compile \
+            modules/01-core-session/labwc/aurora-swipe-binds \
+            modules/01-core-session/labwc/aurora-notch-margin \
+            modules/05-display-power/displaycolor/aurora-displays \
+            modules/05-display-power/displaycolor/aurora-color-daemon \
+            modules/05-display-power/displaycolor/aurora-color-reset
 
-      - name: Validate TOML config and patch files
+      - name: Validate TOML, XML, and patch files
         run: |
-          python3 -c "import tomllib; tomllib.load(open('modules/01-core-session/files/display-config-shim.toml', 'rb'))"
+          python3 -c "import tomllib, xml.etree.ElementTree as ET; tomllib.load(open('modules/01-core-session/files/display-config-shim.toml', 'rb')); ET.parse('modules/05-display-power/displaycolor/org.aurora.display.gschema.xml')"
           git apply --stat modules/01-core-session/patches/*.patch modules/07-osd-daemon/patches/*.patch modules/01-core-session/labwc/pr3227-rebased-onto-0.20.3.patch

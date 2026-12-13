@@ -1,39 +1,15 @@
 # 02 Appearance
 
-Dark Pocillo theme, Gruvbox-Mono icons, macOS cursor, wallpaper, and GDM look.
+Dark Pocillo theme, Gruvbox-Mono icons synced to menu artwork, macOS cursors, wallpaper, and GDM look.
 
 ## Install
 
-1. Apply the gsettings fragment:
+Run `bash modules/02-appearance/install.sh` (asks for sudo to configure GDM dconf). It handles all steps:
 
-   ```sh
-   bash modules/02-appearance/apply-gsettings.sh
-   ```
-
-2. Icons: copy the theme from the backup zip (it already has the size sync applied), or install upstream Gruvbox-Mono, then run the sync script:
-
-   ```sh
-   rsync -a "$BACKUP_DIR/02-appearance/Gruvbox-Mono/" ~/.local/share/icons/Gruvbox-Mono/
-   bash modules/02-appearance/sync-icon-sizes.sh
-   rsync -a "$BACKUP_DIR/02-appearance/macOS-cursor/" ~/.local/share/icons/macOS/
-   ```
-
-   The sync script copies the 24px menu artwork over the 32/48/scalable dirs for pinned apps. The theme ships two artwork sets per app, so menu and taskbar looked different without it. Re-run after theme updates.
-
-3. Wallpaper:
-
-   ```sh
-   cp "$BACKUP_DIR/02-appearance/background" ~/.config/background
-   ```
-
-   The picture-uri setting already points there (in the module 01 dconf dump).
-
-4. GDM login screen look (needs sudo):
-
-   ```sh
-   sudo install -Dm644 modules/02-appearance/gdm/00-aurora /etc/dconf/db/gdm.d/00-aurora
-   sudo dconf update
-   ```
+1. Apply the gsettings fragment (`Gruvbox-Mono` icons, `Pocillo-dark` GTK theme, `macOS-White` cursor, `Adwaita Sans 11` font, text scaling `1.0`; note `1.046` was the optional 9%-smaller-than-native experiment).
+2. Copy `Gruvbox-Mono/` from `$BACKUP_DIR/02-appearance/` and run `sync-icon-sizes.sh` so 32/48/scalable dirs match the 24px menu artwork.
+3. Copy `macOS-cursor/` and `macOS-White/` cursors, `background` wallpaper, and GTK 3/4 `settings.ini` files from backup.
+4. Install `/etc/dconf/profile/gdm` (if missing) and `/etc/dconf/db/gdm.d/00-aurora`, then run `sudo dconf update`.
 
 ## Depends on
 

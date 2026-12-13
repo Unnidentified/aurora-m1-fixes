@@ -9,7 +9,7 @@ Machine: MacBook Pro 14 inch M1 Pro (`J314s`). System: Aurora Fedora Remix (Fedo
 1. Boot the Aurora installer from USB.
 2. Pick **Aurora Fedora Remix**.
 3. Pick the **GNOME** desktop profile. There is no Budgie button in the installer. GNOME is only the base: it provides the correct kernel, display drivers, and GDM login screen.
-4. Install normally. Create the user account with the same name as before if you want paths to match (`gefaaass` on the original machine).
+4. Install normally. Create the user account with the same name as before if you want paths to match (`gefaaass` on the original machine), though installers also adapt paths for other usernames.
 5. First boot: run updates and reboot once.
 
 ```sh
@@ -36,13 +36,13 @@ cd ~/Projects/aurora-m1-fixes
 bash modules/01-core-session/install.sh
 ```
 
-This installs the Budgie packages, builds the icon patches, builds the custom labwc, copies the display shim, and restores settings plus labwc config from the zip.
+This installs the Budgie packages and build dependencies, builds the icon patches, builds the custom labwc, installs `aurora-swipe-binds` and `aurora-notch-margin`, copies the display shim, and restores settings plus labwc config from the zip.
 
 Then log out. At the login screen, click the gear icon and pick **Budgie Desktop**. Log in.
 
 ## Step 4: Modules 02 to 10 (inside Budgie)
 
-Run in number order. Each takes a few minutes. Some need sudo and will ask for the password.
+Run in number order. Each takes a few minutes. Several need sudo and will ask for the password.
 
 ```sh
 bash modules/02-appearance/install.sh
@@ -51,20 +51,14 @@ bash modules/03-keyboard/repeat/install.sh
 bash modules/03-keyboard/nocapsosd/install.sh
 bash modules/03-keyboard/cmdclipboard/install.sh
 bash modules/04-touchpad/install.sh
-bash modules/05-display-power/brightnessoff/install.sh
+bash modules/05-display-power/install.sh
 bash modules/06-lock-sleep/install.sh
 bash modules/07-osd-daemon/install.sh
 bash modules/08-capture/install.sh
 bash modules/09-apps/install.sh
 ```
 
-Module 05 also has two sudo steps (power profile swap and battery cap). Its README lists them. Run them too:
-
-```sh
-sudo dnf swap -y power-profiles-daemon tuned-ppd
-sudo systemctl enable --now tuned-ppd
-echo 80 | sudo tee /sys/class/power_supply/macsmc-battery/charge_control_end_threshold
-```
+Module 05 runs `brightnessoff`, installs `aurora-displays` + `aurora-color-daemon` + `aurora-ctm-helper`, swaps `power-profiles-daemon` for `tuned-ppd`, and sets the 80% battery cap.
 
 Module 10 (audio) is one command:
 
@@ -74,9 +68,9 @@ sudo aurora-speaker-upgrade
 
 Order notes:
 
-- Module 03 nocapsosd must run before module 07. Both write the BudgieDaemon desktop entry. Module 07 wins and keeps the nocapsosd preload.
-- Module 06 (dbus-send) must run before the daemon restart it asks for. Module 07 installs its own daemon service, so running 06 then 07 in this order is correct.
-- Module 08 Linshot binds merge into the same custom-keybindings list as module 03. Both installers preserve existing entries.
+- Module 03 `nocapsosd` should run before module 07. Both write the `BudgieDaemon` desktop entry. Module 07 wins, adds `Hidden=true`, and lets its service own `budgie-daemon` while preserving the `nocapsosd` preload when installed.
+- Module 06 (`dbus-send`) must run before the daemon restart it asks for. Module 07 installs and starts its own daemon service, so running 06 then 07 in this order is correct.
+- Module 08 Linshot binds merge into the same `custom-keybindings` list as module 03. Both installers preserve existing entries.
 
 ## Step 5: Log out and back in
 
@@ -84,4 +78,4 @@ Libinput, layout, and env settings apply at login. Log out of Budgie and back in
 
 ## Step 6: Prove it matches
 
-Run through `RESTORE-CHECKLIST.md` in this repo and fix anything that fails before calling the rebuild done.
+Run through [RESTORE-CHECKLIST.md](RESTORE-CHECKLIST.md) in this repo and fix anything that fails before calling the rebuild done.

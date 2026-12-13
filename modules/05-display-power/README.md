@@ -1,44 +1,30 @@
 # 05 Display and Power
 
-Brightness keys reach a truly off screen, real power saver, 80% battery cap.
+Brightness keys reach a truly off screen, Aurora Displays & colour daemon (Night Light, True Tone, panel ICC), real power saver (`tuned-ppd`), and 80% battery cap.
 
 ## Install
 
-1. Brightness zero means off:
+Run `bash modules/05-display-power/install.sh` (asks for sudo). It runs all pieces in order:
 
-   ```sh
-   bash modules/05-display-power/brightnessoff/install.sh
-   ```
-
-   Why: the panel driver maps brightness 0 to a minimum glow, not off. The watcher powers the output off at 0 and back on above 0 (DPMS, no modeset). Brightness-up from off wakes the panel.
-
-2. Power profiles (needs sudo):
-
-   ```sh
-   sudo dnf swap -y power-profiles-daemon tuned-ppd
-   sudo systemctl enable --now tuned-ppd
-   ```
-
-   The stock daemon does nothing on this hardware. tuned-ppd makes Power Saver real.
-
-3. Battery cap at 80% (needs sudo, stored in the SMC and reapplied by UPower at boot):
-
-   ```sh
-   echo 80 | sudo tee /sys/class/power_supply/macsmc-battery/charge_control_end_threshold
-   ```
+1. `brightnessoff/install.sh`: installs `gcc` / `wayland-devel` if missing, builds `aurora-dpms`, and enables `aurora-brightness-off.service` (DPMS off at brightness 0, wakes on brightness up).
+2. `displaycolor/install.sh`: compiles `aurora-ctm-helper`, installs `aurora-displays`, `aurora-color-daemon`, `aurora-color-reset`, `org.aurora.display.gschema.xml`, desktop entries, `Apple-Panel-fd0b0a06.icc` from `$BACKUP_DIR/05-display-power/`, and enables `aurora-ctm.service` (system) + `aurora-color.service` (user).
+3. Swaps `power-profiles-daemon` for `tuned-ppd` (stock daemon is a no-op on Apple Silicon; `tuned-ppd` caps P-core boost in Power Saver).
+4. Sets `/sys/class/power_supply/macsmc-battery/charge_control_end_threshold` to `80` (stored in SMC and reapplied by UPower).
 
 ## Depends on
 
-- Module 01 for the session. The watcher itself is independent.
+- Module 01 for the session (`org.buddiesofbudgie.Services` for `aurora-displays`, `labwc` for `aurora-dpms` and CTM).
 
 ## Turn off
 
-- Brightness: `systemctl --user disable --now aurora-brightness-off.service`
+- Brightness off: `systemctl --user disable --now aurora-brightness-off.service`
+- Colour daemon: `systemctl --user disable --now aurora-color.service && sudo systemctl disable --now aurora-ctm.service`
 - Power: `sudo dnf swap -y tuned-ppd power-profiles-daemon`
-- Cap: write 100 to the same sysfs file.
+- Cap: write `100` to `/sys/class/power_supply/macsmc-battery/charge_control_end_threshold`
 
 ## Check
 
 - Hold brightness-down: screen goes fully black at the bottom. Brightness-up brings it back.
-- `tuned-adm active` shows powersave available, and the power popup still works.
+- `aurora-displays` opens and shows `eDP-1` (`3476x2256`, 120 Hz, 2x) plus Night Light and True Tone tabs.
+- `tuned-adm active` shows active profile, and the power popup still works.
 - Battery stops charging at 80%.

@@ -4,7 +4,7 @@ MacBook Pro 14 inch M1 Pro (J314s). Kernel 7.3.0-58.fc45.aurora.aarch64.
 HOW THIS ZIP PAIRS WITH THE REPO
 - Repo: https://github.com/Unnidentified/aurora-m1-fixes
 - Folder names here match repo module names exactly (00 to 10).
-- Repo holds steps and scripts. This zip holds the files those steps need.
+- Repo holds steps, scripts, and custom source code. This zip holds the machine-specific payloads those steps need.
 - After unpacking, set BACKUP_DIR to this unpacked folder. Module installers copy from $BACKUP_DIR/<module>.
 - Full steps: GUIDE-INSTALL.md in the repo. Short prompt: RESTORE-PROMPT.txt in this zip.
 
@@ -25,9 +25,9 @@ MODULES
 
 02-appearance/
   Holds: Gruvbox-Mono/ (full icon theme with the menu-artwork sync already applied),
-  macOS-cursor/ (cursor theme), background (wallpaper image),
-  gtk3-settings.ini and gtk4-settings.ini (generated GTK settings at backup time).
-  Used by: repo module 02 install step 2.
+  macOS-cursor/ (black cursor theme), macOS-White/ (active white cursor theme),
+  background (wallpaper image), gtk3-settings.ini and gtk4-settings.ini.
+  Used by: repo module 02 install.
 
 03-keyboard/
   Holds: xkb-gb (custom Apple British symbols, live copy).
@@ -40,8 +40,10 @@ MODULES
   Used by: repo module 04 install.
 
 05-display-power/
-  Holds: nothing to copy. One note file only.
-  Why: everything is a command in the repo module (dnf swap, sysfs cap) or built from repo sources (brightnessoff).
+  Holds: Apple-Panel-fd0b0a06.icc (panel ICC profile for colord / Display Settings), README.txt.
+  Why: brightnessoff, aurora-displays, and aurora-color/ctm are built/installed from repo sources;
+  only the binary ICC profile lives in the backup.
+  Used by: repo module 05 install.
 
 06-lock-sleep/
   Holds: dbus-send (wrapper script), dbus-tools/ (real binary + libdbus).
@@ -50,17 +52,19 @@ MODULES
 
 07-osd-daemon/
   Holds: budgie-daemon (patched binary, show-osd toggle), libgvc.so (its library),
-  aurora-budgie-daemon.service (user service unit), org.buddiesofbudgie.budgie-daemon.gschema.xml.
-  Used by: repo module 07 install (copies binary+lib+schema, writes unit, enables service).
+  aurora-budgie-daemon-launch.sh (session/Wayland discovery wrapper),
+  aurora-budgie-daemon.service (reference unit), org.buddiesofbudgie.budgie-daemon.gschema.xml.
+  Used by: repo module 07 install (copies prebuilt binary+lib+schema from backup when present, installs launcher+service from repo).
 
 08-capture/
-  Holds: linshot (compiled binary 5.1 MB), io.github.linshot.Linshot.desktop.
+  Holds: linshot (compiled binary 5.1 MB), io.github.linshot.Linshot.desktop,
+  icons/ (linshot.svg, linshot-tray-dark.svg, linshot-tray-light.svg).
   Why binary in zip: Linshot is not built from source in this setup. This exact binary is the one from the original machine.
-  Used by: repo module 08 install (copy + binds).
+  Used by: repo module 08 install (copy binary, icons, desktop entry + binds + watcher).
 
 09-apps/
-  Holds: BraveSoftware/ (full Brave profile, caches removed), flatpak-apps.txt (app id list), mimeapps.list (default apps).
-  Used by: repo module 09 install. Brave package itself comes from dnf (Brave repo), not the zip.
+  Holds: BraveSoftware/ (full Brave profile, caches/Crash Reports/locks removed), flatpak-apps.txt (app id list), mimeapps.list (default apps).
+  Used by: repo module 09 install. Brave package itself comes from dnf (Brave nightly repo configured by module 09), not the zip.
 
 10-audio/
   Holds: nothing to copy. One note file only.
@@ -70,7 +74,7 @@ LEFT OUT ON PURPOSE (and why)
 
 1. ~/.cache and browser Cache folders: rebuild themselves. Including them only bloats the zip.
 2. ~/Pictures, ~/Downloads, ~/Documents: personal media, not setup. Copy separately if wanted.
-3. /usr and /etc system files: come back with a fresh Aurora install plus dnf steps in the guide. Names and commands are in module READMEs.
+3. /usr and /etc system files: come back with a fresh Aurora install plus dnf/repo installers in the guide. Names and commands are in module READMEs.
 4. ~/.local/lib/budgie-iconfix.* : dead experiment from December, not loaded by anything now. Replaced by repo patches 0001-0003.
 5. ~/.local/lib/libicontasklistapplet.custom-*.so : build artifact. Repo patches rebuild it.
 6. T3 Code app files (~/.local/bin/t3code.AppImage etc): the app installs itself. Not setup data.
@@ -85,4 +89,4 @@ RESTORE ORDER (short version)
 1. Install Aurora Fedora with the GNOME profile (module 00 guide in repo).
 2. Clone the repo. Unpack this zip. Set BACKUP_DIR to the unpacked folder.
 3. Run modules 01 to 10 in number order (repo GUIDE-INSTALL.md has exact steps).
-4. Log out and back in. Walk the checklist in the repo (RESTORE-CHECKLIST.md via RESTORE-PROMPT.md).
+4. Log out and back in. Walk RESTORE-CHECKLIST.md in the repo (via RESTORE-PROMPT.md).

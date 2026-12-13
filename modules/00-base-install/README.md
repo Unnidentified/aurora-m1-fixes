@@ -8,7 +8,7 @@ This module has no files to copy. It is the exact starting path.
 2. Pick the **GNOME** desktop profile.
 3. Install normally. Finish first boot and updates inside GNOME.
 
-Why GNOME: the Aurora installer has no Budgiechoice. GNOME gives the correct kernel, display drivers, and login screen (GDM). Budgie is added after, in module 01.
+Why GNOME: the Aurora installer has no Budgie choice. GNOME gives the correct kernel, display drivers, and login screen (GDM). Budgie is added after, in module 01.
 
 ## After first boot
 

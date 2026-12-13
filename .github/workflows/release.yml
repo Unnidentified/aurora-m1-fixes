@@ -19,7 +19,8 @@ jobs:
           mkdir -p dist/aurora-m1-fixes/bin
           gcc -shared -fPIC -O2 -Wall -Wextra -Werror \
             modules/03-keyboard/nocapsosd/nocapsosd.c -o dist/aurora-m1-fixes/bin/nocapsosd.so
-          cp -r modules scripts ARCHITECTURE.md GUIDE-INSTALL.md RESTORE-PROMPT.md \
+          cp -r modules scripts ARCHITECTURE.md GUIDE-INSTALL.md \
+            RESTORE-CHECKLIST.md RESTORE-PROMPT.md \
             BACKUP-MANIFEST.md README.md LICENSE ATTRIBUTIONS.md \
             dist/aurora-m1-fixes/
           tar -C dist -czf "aurora-m1-fixes-${GITHUB_REF_NAME}.tar.gz" aurora-m1-fixes
