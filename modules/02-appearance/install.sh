@@ -34,6 +34,8 @@ fi
 
 if [ -f "$BACKUP_DIR/02-appearance/background" ]; then
   cp "$BACKUP_DIR/02-appearance/background" "$HOME/.config/background"
+elif [ -f "$repo_dir/docs/screenshots/wallpaper.jpg" ]; then
+  cp "$repo_dir/docs/screenshots/wallpaper.jpg" "$HOME/.config/background"
 fi
 
 if [ -f "$BACKUP_DIR/02-appearance/gtk3-settings.ini" ]; then
