@@ -1,4 +1,4 @@
-# 09 Apps
+# 09 Apps [Shared — GNOME & Budgie]
 
 Brave Nightly with working profile and DRM, LocalSend file sharing, Flatpak apps.
 
@@ -6,16 +6,17 @@ Brave Nightly with working profile and DRM, LocalSend file sharing, Flatpak apps
 
 Run `bash modules/09-apps/install.sh` (asks for sudo). It automates:
 
-1. Configure `/etc/yum.repos.d/brave-browser-nightly.repo` (from `modules/09-apps/brave-browser-nightly.repo`) and install `brave-origin-nightly`.
-2. Restore the Brave profile from `$BACKUP_DIR/09-apps/BraveSoftware/` (private data: logins and history included, keep the zip private). Caches, crash reports, and lock files are excluded and rebuilt on launch.
-3. Restore `mimeapps.list` if non-empty.
-4. Add Flathub and install Flatpak apps from `$BACKUP_DIR/09-apps/flatpak-apps.txt`.
-5. Open firewalld ports `53317/tcp` and `53317/udp` in zone `public` for LocalSend.
-6. Widevine DRM (for Spotify web playback): open Brave settings, Extensions, and make sure Widevine is enabled (downloads on first use).
+1. Ensure the shared static hostname (`aurora`, via `modules/shared/install.sh`) is set so NetworkManager reverse-DNS changes cannot break Chromium's `SingletonLock` across reboots or networks.
+2. Configure `/etc/yum.repos.d/brave-browser-nightly.repo` (from `modules/09-apps/brave-browser-nightly.repo`) and install `brave-origin-nightly`.
+3. Restore the Brave profile from `$BACKUP_DIR/09-apps/BraveSoftware/` (excluding `Singleton*`, `Crash Reports`, and `GPUPersistentCache`; private data: keep the zip private).
+4. Restore `mimeapps.list` if non-empty.
+5. Add Flathub and install Flatpak apps from `$BACKUP_DIR/09-apps/flatpak-apps.txt`.
+6. Open firewalld ports `53317/tcp` and `53317/udp` in zone `public` for LocalSend.
+7. Widevine DRM (for Spotify web playback): open Brave settings, Extensions, and make sure Widevine is enabled (downloads on first use).
 
 ## Depends on
 
-- Module 00 only.
+- `00-base-install` and `modules/shared` (hostname `aurora`).
 
 ## Turn off
 

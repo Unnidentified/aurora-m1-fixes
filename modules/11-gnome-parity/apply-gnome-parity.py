@@ -63,55 +63,6 @@ def hide_budgie_desktop_entries():
         print(f"==> Hid {name} outside Budgie via {dst}")
 
 
-def ensure_t3code_theme_icon(mod_dir):
-    svg_src = os.path.join(mod_dir, "icons", "t3code.svg")
-    theme_dir = os.path.expanduser("~/.local/share/icons/Gruvbox-Mono")
-    if os.path.isfile(svg_src) and os.path.isdir(theme_dir):
-        for sub in ("16", "scalable"):
-            apps_dir = os.path.join(theme_dir, "apps", sub)
-            if not os.path.isdir(apps_dir):
-                continue
-            dst = os.path.join(apps_dir, "t3code.svg")
-            shutil.copy2(svg_src, dst)
-            for alias in ("com.t3tools.T3Code.svg", "com.t3tools.t3code.svg"):
-                link_path = os.path.join(apps_dir, alias)
-                if os.path.lexists(link_path):
-                    os.remove(link_path)
-                os.symlink("t3code.svg", link_path)
-        if shutil.which("gtk-update-icon-cache"):
-            subprocess.run(["gtk-update-icon-cache", "-f", theme_dir], check=False)
-        print(f"==> Installed Gruvbox-Mono T3 Code icon into {theme_dir}")
-
-    apps = os.path.expanduser("~/.local/share/applications")
-    for fname, need_wmclass in (
-        ("t3code.desktop", True),
-        ("com.t3tools.T3Code.desktop", False),
-    ):
-        path = os.path.join(apps, fname)
-        if not os.path.exists(path):
-            continue
-        with open(path, "r", encoding="utf-8") as handle:
-            lines = handle.read().splitlines()
-        out = []
-        saw_icon = False
-        saw_wm = False
-        for line in lines:
-            if line.startswith("Icon="):
-                out.append("Icon=t3code")
-                saw_icon = True
-            else:
-                if line.startswith("StartupWMClass="):
-                    saw_wm = True
-                out.append(line)
-        if not saw_icon:
-            out.append("Icon=t3code")
-        if need_wmclass and not saw_wm:
-            out.append("StartupWMClass=com.t3tools.T3Code")
-        with open(path, "w", encoding="utf-8") as handle:
-            handle.write("\n".join(out) + "\n")
-        print(f"==> Updated {path} to use Icon=t3code")
-
-
 def gnome_major_version():
     out = subprocess.check_output(["gnome-shell", "--version"], text=True).strip()
     ver = out.split()[-1]
@@ -174,7 +125,6 @@ def main():
         print(f"==> Installed {dst}")
 
     hide_budgie_desktop_entries()
-    ensure_t3code_theme_icon(mod_dir)
 
     dtp_schemas = os.path.join(ext_dir, "dash-to-panel@jderose9.github.com", "schemas")
 

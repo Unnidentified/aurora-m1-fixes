@@ -19,6 +19,7 @@ else
   echo "WARNING: theme not in backup at $theme_src, install Gruvbox-Mono upstream first." >&2
 fi
 bash "$mod_dir/sync-icon-sizes.sh"
+bash "$mod_dir/install-t3code-icon.sh"
 
 cursor_src="$BACKUP_DIR/02-appearance/macOS-cursor"
 if [ -d "$cursor_src" ]; then
