@@ -28,13 +28,12 @@ const CATEGORIES = [
 const AppMenuButton = GObject.registerClass(
 class AppMenuButton extends PanelMenu.Button {
     _init() {
-        super._init(0.0, 'Aurora App Menu', false);
+        super._init(0.5, 'Aurora App Menu', false);
         this.add_style_class_name('aurora-app-menu-panel-button');
         this._destroyed = false;
         this._selectedCat = 'favorites';
         this._catButtons = new Map();
         this._visibleApps = [];
-        this._hoverTimeoutId = 0;
 
         this._shellSettings = new Gio.Settings({schema_id: 'org.gnome.shell'});
 
@@ -67,6 +66,7 @@ class AppMenuButton extends PanelMenu.Button {
     }
 
     _buildMenu() {
+        this.menu.actor.add_style_class_name('aurora-app-menu-boxpointer');
         this.menu.box.add_style_class_name('aurora-app-menu-popup');
 
         const root = new PopupMenu.PopupBaseMenuItem({
@@ -137,18 +137,6 @@ class AppMenuButton extends PanelMenu.Button {
                 child: catLabel,
             });
             btn.connect('clicked', () => this._selectCategory(cat.id));
-            btn.connect('notify::hover', () => {
-                if (btn.hover && !this._searchEntry.get_text().trim()) {
-                    if (this._hoverTimeoutId)
-                        GLib.source_remove(this._hoverTimeoutId);
-                    this._hoverTimeoutId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 60, () => {
-                        this._hoverTimeoutId = 0;
-                        if (!this._destroyed && btn.hover)
-                            this._selectCategory(cat.id);
-                        return GLib.SOURCE_REMOVE;
-                    });
-                }
-            });
             this._catBox.add_child(btn);
             this._catButtons.set(cat.id, btn);
         }
@@ -180,12 +168,20 @@ class AppMenuButton extends PanelMenu.Button {
         });
 
         const userName = GLib.get_user_name() || 'user';
-        const avatar = new St.Label({
+        const avatarLabel = new St.Label({
             text: userName.charAt(0).toUpperCase(),
-            style_class: 'aurora-app-menu-avatar',
+            style_class: 'aurora-app-menu-avatar-label',
+            x_align: Clutter.ActorAlign.CENTER,
             y_align: Clutter.ActorAlign.CENTER,
         });
-        avatar.clutter_text.x_align = Clutter.ActorAlign.CENTER;
+        avatarLabel.clutter_text.x_align = Clutter.ActorAlign.CENTER;
+        avatarLabel.clutter_text.y_align = Clutter.ActorAlign.CENTER;
+        const avatar = new St.Bin({
+            style_class: 'aurora-app-menu-avatar',
+            x_align: Clutter.ActorAlign.CENTER,
+            y_align: Clutter.ActorAlign.CENTER,
+            child: avatarLabel,
+        });
         const userLabel = new St.Label({
             text: userName,
             style_class: 'aurora-app-menu-username',
@@ -367,10 +363,6 @@ class AppMenuButton extends PanelMenu.Button {
 
     destroy() {
         this._destroyed = true;
-        if (this._hoverTimeoutId) {
-            GLib.source_remove(this._hoverTimeoutId);
-            this._hoverTimeoutId = 0;
-        }
         if (this._openChangedId && this.menu) {
             this.menu.disconnect(this._openChangedId);
             this._openChangedId = 0;
