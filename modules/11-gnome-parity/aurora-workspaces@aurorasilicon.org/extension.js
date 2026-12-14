@@ -145,6 +145,8 @@ export default class AuroraWorkspacesExtension extends Extension {
     enable() {
         this._indicator = new WorkspaceSwitcherIndicator();
         Main.panel.addToStatusArea('aurora-workspaces', this._indicator, 1, 'left');
+        if (this._indicator.menu)
+            Main.panel.menuManager?.removeMenu(this._indicator.menu);
     }
 
     disable() {

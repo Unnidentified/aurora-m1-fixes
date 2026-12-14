@@ -178,6 +178,7 @@ def main():
     gset(dtp, "panel-sizes", "'{\"0\":36}'", dtp_schemas)
     gset(dtp, "stockgs-keep-top-panel", "false", dtp_schemas)
     gset(dtp, "stockgs-keep-dash", "false", dtp_schemas)
+    gset(dtp, "stockgs-panelbtn-click-only", "true", dtp_schemas)
     gset(dtp, "hide-overview-on-startup", "true", dtp_schemas)
     gset(dtp, "show-activities-button", "false", dtp_schemas)
     gset(dtp, "show-favorites", "true", dtp_schemas)
