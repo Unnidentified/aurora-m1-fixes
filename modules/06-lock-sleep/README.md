@@ -1,4 +1,4 @@
-# 06 Lock and Sleep
+# 06 Lock and Sleep [Budgie Fallback Only]
 
 Lid close suspends and locks. Idle dim, screen off, lock, and suspend come back.
 

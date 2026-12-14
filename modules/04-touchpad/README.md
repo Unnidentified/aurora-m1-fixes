@@ -1,4 +1,4 @@
-# 04 Touchpad
+# 04 Touchpad [Shared — GNOME & Budgie]
 
 macOS feel trackpad through patched libinput (maccurves): pointer curve, scroll curve, momentum.
 

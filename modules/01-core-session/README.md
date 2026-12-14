@@ -1,6 +1,6 @@
-# 01 Core Session
+# 01 Core Session [Budgie Fallback Only]
 
-Budgie on labwc, patched icons, display mode, notch margin watcher, swipe gestures, and all settings.
+Budgie on labwc, patched icons, display mode, notch margin watcher, swipe gestures, and all Budgie settings. GNOME parity lives separately in `modules/11-gnome-parity/`.
 
 ## Install
 

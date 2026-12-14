@@ -1,6 +1,6 @@
-# 07 OSD Daemon
+# 07 OSD Daemon [Budgie Fallback Only]
 
-Patched `budgie-daemon` with the volume/brightness toasts turned off, run as a restarting service.
+Patched `budgie-daemon` with the volume/brightness toasts turned off, run as `aurora-budgie-daemon.service` (scoped to Budgie sessions via `ExecCondition`).
 
 ## Install
 
