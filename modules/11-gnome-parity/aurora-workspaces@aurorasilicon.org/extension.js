@@ -26,9 +26,11 @@ class WorkspaceSwitcherIndicator extends PanelMenu.Button {
         this._wm = global.workspace_manager;
         this._signals = [
             [this._wm, this._wm.connect('notify::n-workspaces', () => this._rebuild())],
+            [this._wm, this._wm.connect('notify::active-workspace', () => this._updateStates())],
             [this._wm, this._wm.connect('active-workspace-changed', () => this._updateStates())],
             [this._wm, this._wm.connect('workspace-added', () => this._rebuild())],
             [this._wm, this._wm.connect('workspace-removed', () => this._rebuild())],
+            [global.window_manager, global.window_manager.connect('switch-workspace', () => this._updateStates())],
             [global.display, global.display.connect('window-entered-monitor', () => this._updateStates())],
             [global.display, global.display.connect('window-left-monitor', () => this._updateStates())],
         ];
@@ -60,6 +62,14 @@ class WorkspaceSwitcherIndicator extends PanelMenu.Button {
         this._box.destroy_all_children();
         this._buttons = [];
         const count = this._wm.get_n_workspaces();
+        const addDivider = () => {
+            this._box.add_child(new St.Widget({
+                style_class: 'aurora-workspace-divider',
+                y_expand: true,
+                y_align: Clutter.ActorAlign.FILL,
+            }));
+        };
+        addDivider();
         for (let i = 0; i < count; i++) {
             const index = i;
             const btn = new St.Button({
@@ -79,6 +89,7 @@ class WorkspaceSwitcherIndicator extends PanelMenu.Button {
             });
             this._box.add_child(btn);
             this._buttons.push(btn);
+            addDivider();
         }
         this._updateStates();
     }
@@ -133,7 +144,7 @@ class WorkspaceSwitcherIndicator extends PanelMenu.Button {
 export default class AuroraWorkspacesExtension extends Extension {
     enable() {
         this._indicator = new WorkspaceSwitcherIndicator();
-        Main.panel.addToStatusArea('aurora-workspaces', this._indicator, 0, 'left');
+        Main.panel.addToStatusArea('aurora-workspaces', this._indicator, 1, 'left');
     }
 
     disable() {

@@ -1,0 +1,157 @@
+.aurora-app-menu-panel-button {
+    -natural-hpadding: 0px;
+    -minimum-hpadding: 0px;
+    padding: 0px 10px;
+    margin: 0px;
+    height: 36px;
+    border-radius: 0px;
+}
+
+.aurora-app-menu-panel-button:hover,
+.aurora-app-menu-panel-button:checked {
+    background-color: rgba(255, 255, 255, 0.10);
+}
+
+.aurora-app-menu-icon {
+    icon-size: 16px;
+    color: #eeeeee;
+}
+
+.aurora-app-menu-popup .popup-menu-content {
+    background-color: #181818;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 10px;
+    padding: 0px;
+}
+
+.aurora-app-menu-container-item,
+.aurora-app-menu-container-item:hover,
+.aurora-app-menu-container-item:active {
+    padding: 10px 12px 8px 12px;
+    margin: 0px;
+    background-color: transparent;
+}
+
+.aurora-app-menu-root {
+    width: 392px;
+    spacing: 8px;
+}
+
+.aurora-app-menu-search {
+    background-color: #242424;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 6px;
+    padding: 6px 10px;
+    color: #f0f0f0;
+    caret-color: #66bb7a;
+    font-size: 13px;
+}
+
+.aurora-app-menu-search:focus {
+    border-color: rgba(102, 187, 122, 0.7);
+}
+
+.aurora-app-menu-search-icon {
+    icon-size: 14px;
+    color: #9e9e9e;
+    padding-right: 6px;
+}
+
+.aurora-app-menu-middle {
+    spacing: 10px;
+    height: 332px;
+}
+
+.aurora-app-menu-categories {
+    width: 146px;
+    spacing: 2px;
+}
+
+.aurora-app-menu-cat-sep {
+    height: 1px;
+    background-color: rgba(255, 255, 255, 0.10);
+    margin: 4px 6px;
+}
+
+.aurora-app-menu-cat-btn {
+    padding: 6px 10px;
+    border-radius: 6px;
+    color: #e4e4e4;
+    font-size: 13px;
+    font-weight: normal;
+    text-align: left;
+}
+
+.aurora-app-menu-cat-btn:hover {
+    background-color: rgba(255, 255, 255, 0.08);
+}
+
+.aurora-app-menu-cat-btn.active {
+    background-color: #66bb7a;
+    color: #101611;
+    font-weight: bold;
+}
+
+.aurora-app-menu-scroll {
+    padding-right: 2px;
+}
+
+.aurora-app-menu-applist {
+    spacing: 2px;
+}
+
+.aurora-app-menu-app-btn {
+    padding: 5px 8px;
+    border-radius: 6px;
+}
+
+.aurora-app-menu-app-btn:hover,
+.aurora-app-menu-app-btn:focus {
+    background-color: rgba(255, 255, 255, 0.09);
+}
+
+.aurora-app-menu-app-row {
+    spacing: 10px;
+}
+
+.aurora-app-menu-app-icon {
+    icon-size: 20px;
+}
+
+.aurora-app-menu-app-label {
+    color: #ececec;
+    font-size: 13px;
+}
+
+.aurora-app-menu-footer {
+    border-top-width: 1px;
+    border-color: rgba(255, 255, 255, 0.10);
+    padding-top: 8px;
+    margin-top: 2px;
+    spacing: 8px;
+}
+
+.aurora-app-menu-avatar {
+    width: 24px;
+    height: 24px;
+    border-radius: 12px;
+    background-color: #c89a2b;
+    color: #ffffff;
+    font-weight: bold;
+    font-size: 12px;
+}
+
+.aurora-app-menu-username {
+    color: #e6e6e6;
+    font-size: 13px;
+}
+
+.aurora-app-menu-footer-btn {
+    padding: 5px;
+    border-radius: 6px;
+    color: #e6e6e6;
+}
+
+.aurora-app-menu-footer-btn:hover {
+    background-color: rgba(255, 255, 255, 0.12);
+}

@@ -71,8 +71,8 @@ MODULES
   Why: speaker tuning is rebuilt per machine by the Aurora command in the repo module.
 
 11-gnome-parity/
-  Holds: dconf-gnome.ini, extensions/ (dash-to-panel, appindicator, caffeine, aurora-cmd-clipboard, aurora-workspaces, aurora-panel-tweaks),
-  t3code.desktop, org.buddiesofbudgie.DisplayConfig.desktop (GNOME hide override),
+  Holds: dconf-gnome.ini, extensions/ (dash-to-panel, appindicator, caffeine, aurora-cmd-clipboard, aurora-workspaces, aurora-panel-tweaks, aurora-app-menu),
+  t3code.desktop, com.t3tools.T3Code.desktop, org.buddiesofbudgie.DisplayConfig.desktop (GNOME hide override),
   gated Budgie unit copies, and aurora-brightness-off.py.
   Used by: repo module 11 install (GNOME 1:1 parity + Budgie fallback isolation).
 
