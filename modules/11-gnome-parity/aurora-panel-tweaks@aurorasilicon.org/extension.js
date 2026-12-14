@@ -20,15 +20,20 @@ export default class AuroraPanelTweaksExtension extends Extension {
         this._powerSaveDelayId = 0;
         this._powerSaveGuardId = 0;
         this._offByUs = false;
+        this._datePad = null;
+        this._datePadVisibleId = 0;
+        this._datePadConstraints = [];
         this._inj = new InjectionManager();
 
         this._disableWorkspaceSwitchAnimation();
         this._disableLinshotAnimation();
+        this._hideDateMenuIndicatorPad();
         this._hookPowerProfiles();
         this._hookBrightness();
         if (!this._ppIndicator) {
             this._idleInitId = GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
                 this._idleInitId = 0;
+                this._hideDateMenuIndicatorPad();
                 this._hookPowerProfiles();
                 return GLib.SOURCE_REMOVE;
             });
@@ -87,6 +92,52 @@ export default class AuroraPanelTweaksExtension extends Extension {
             this._setPowerSaveMode(0);
             this._offByUs = false;
         }
+        if (this._datePadVisibleId && this._datePad) {
+            try {
+                this._datePad.disconnect(this._datePadVisibleId);
+            } catch (_e) {
+                // Already disconnected.
+            }
+        }
+        this._datePadVisibleId = 0;
+        for (const constraint of this._datePadConstraints) {
+            try {
+                constraint.enabled = true;
+            } catch (_e) {
+                // Already disposed.
+            }
+        }
+        this._datePadConstraints = [];
+        if (this._datePad) {
+            const ind = Main.panel.statusArea.dateMenu?._indicator;
+            if (ind)
+                this._datePad.visible = ind.visible;
+            this._datePad = null;
+        }
+    }
+
+    _hideDateMenuIndicatorPad() {
+        if (this._datePad)
+            return;
+        const dm = Main.panel.statusArea.dateMenu;
+        const box = dm?._clockDisplay?.get_parent();
+        if (!box)
+            return;
+        const pad = box.get_child_at_index(0);
+        if (!pad || pad === dm._clockDisplay || pad === dm._indicator)
+            return;
+        this._datePad = pad;
+        const constraints = pad.get_constraints?.() || [];
+        for (const constraint of constraints) {
+            constraint.enabled = false;
+            this._datePadConstraints.push(constraint);
+        }
+        pad.set_width(0);
+        pad.visible = false;
+        this._datePadVisibleId = pad.connect('notify::visible', () => {
+            if (pad.visible)
+                pad.visible = false;
+        });
     }
 
     _disableWorkspaceSwitchAnimation() {
