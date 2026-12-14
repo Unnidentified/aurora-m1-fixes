@@ -27,6 +27,7 @@ LOCAL_EXTENSIONS = [
     "aurora-cmd-clipboard@aurorasilicon.org",
     "aurora-workspaces@aurorasilicon.org",
     "aurora-panel-tweaks@aurorasilicon.org",
+    "aurora-app-menu@aurorasilicon.org",
 ]
 
 BUDGIE_HIDE_DESKTOPS = [
@@ -62,18 +63,53 @@ def hide_budgie_desktop_entries():
         print(f"==> Hid {name} outside Budgie via {dst}")
 
 
-def ensure_t3code_wmclass():
-    path = os.path.expanduser("~/.local/share/applications/t3code.desktop")
-    if not os.path.exists(path):
-        return
-    with open(path, "r", encoding="utf-8") as handle:
-        lines = handle.read().splitlines()
-    if any(line.startswith("StartupWMClass=") for line in lines):
-        return
-    lines.append("StartupWMClass=com.t3tools.T3Code")
-    with open(path, "w", encoding="utf-8") as handle:
-        handle.write("\n".join(lines) + "\n")
-    print(f"==> Added StartupWMClass=com.t3tools.T3Code to {path}")
+def ensure_t3code_theme_icon(mod_dir):
+    svg_src = os.path.join(mod_dir, "icons", "t3code.svg")
+    theme_dir = os.path.expanduser("~/.local/share/icons/Gruvbox-Mono")
+    if os.path.isfile(svg_src) and os.path.isdir(theme_dir):
+        for sub in ("16", "scalable"):
+            apps_dir = os.path.join(theme_dir, "apps", sub)
+            if not os.path.isdir(apps_dir):
+                continue
+            dst = os.path.join(apps_dir, "t3code.svg")
+            shutil.copy2(svg_src, dst)
+            for alias in ("com.t3tools.T3Code.svg", "com.t3tools.t3code.svg"):
+                link_path = os.path.join(apps_dir, alias)
+                if os.path.lexists(link_path):
+                    os.remove(link_path)
+                os.symlink("t3code.svg", link_path)
+        if shutil.which("gtk-update-icon-cache"):
+            subprocess.run(["gtk-update-icon-cache", "-f", theme_dir], check=False)
+        print(f"==> Installed Gruvbox-Mono T3 Code icon into {theme_dir}")
+
+    apps = os.path.expanduser("~/.local/share/applications")
+    for fname, need_wmclass in (
+        ("t3code.desktop", True),
+        ("com.t3tools.T3Code.desktop", False),
+    ):
+        path = os.path.join(apps, fname)
+        if not os.path.exists(path):
+            continue
+        with open(path, "r", encoding="utf-8") as handle:
+            lines = handle.read().splitlines()
+        out = []
+        saw_icon = False
+        saw_wm = False
+        for line in lines:
+            if line.startswith("Icon="):
+                out.append("Icon=t3code")
+                saw_icon = True
+            else:
+                if line.startswith("StartupWMClass="):
+                    saw_wm = True
+                out.append(line)
+        if not saw_icon:
+            out.append("Icon=t3code")
+        if need_wmclass and not saw_wm:
+            out.append("StartupWMClass=com.t3tools.T3Code")
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write("\n".join(out) + "\n")
+        print(f"==> Updated {path} to use Icon=t3code")
 
 
 def gnome_major_version():
@@ -138,7 +174,7 @@ def main():
         print(f"==> Installed {dst}")
 
     hide_budgie_desktop_entries()
-    ensure_t3code_wmclass()
+    ensure_t3code_theme_icon(mod_dir)
 
     dtp_schemas = os.path.join(ext_dir, "dash-to-panel@jderose9.github.com", "schemas")
 
@@ -184,6 +220,7 @@ def main():
         repr(EXTENSIONS + LOCAL_EXTENSIONS),
     )
     gset("org.gnome.shell.keybindings", "toggle-message-tray", "[]")
+    gset("org.gnome.shell.keybindings", "toggle-application-view", "[]")
 
     # Dash to Panel: single 36px dark bottom taskbar, no top bar
     dtp = "org.gnome.shell.extensions.dash-to-panel"
@@ -212,14 +249,16 @@ def main():
     gset(dtp, "focus-highlight-opacity", "12", dtp_schemas)
     gset(dtp, "appicon-margin", "2", dtp_schemas)
     gset(dtp, "appicon-padding", "4", dtp_schemas)
-    gset(dtp, "tray-padding", "6", dtp_schemas)
-    gset(dtp, "status-icon-padding", "6", dtp_schemas)
+    gset(dtp, "leftbox-padding", "0", dtp_schemas)
+    gset(dtp, "tray-size", "16", dtp_schemas)
+    gset(dtp, "tray-padding", "4", dtp_schemas)
+    gset(dtp, "status-icon-padding", "0", dtp_schemas)
     gset(dtp, "showdesktop-button-width", "10", dtp_schemas)
     gset(dtp, "extension-version", "74", dtp_schemas)
 
     elem_pos = {
         "0": [
-            {"element": "showAppsButton", "visible": True, "position": "stackedTL"},
+            {"element": "showAppsButton", "visible": False, "position": "stackedTL"},
             {"element": "activitiesButton", "visible": False, "position": "stackedTL"},
             {"element": "leftBox", "visible": True, "position": "stackedTL"},
             {"element": "taskbar", "visible": True, "position": "stackedTL"},

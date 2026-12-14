@@ -1,7 +1,9 @@
+import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
-import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
+import {Extension, InjectionManager} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import * as WorkspaceAnimation from 'resource:///org/gnome/shell/ui/workspaceAnimation.js';
 
 const MUTTER_BUS = 'org.gnome.Mutter.DisplayConfig';
 const MUTTER_PATH = '/org/gnome/Mutter/DisplayConfig';
@@ -18,7 +20,10 @@ export default class AuroraPanelTweaksExtension extends Extension {
         this._powerSaveDelayId = 0;
         this._powerSaveGuardId = 0;
         this._offByUs = false;
+        this._inj = new InjectionManager();
 
+        this._disableWorkspaceSwitchAnimation();
+        this._disableLinshotAnimation();
         this._hookPowerProfiles();
         this._hookBrightness();
         if (!this._ppIndicator) {
@@ -31,6 +36,10 @@ export default class AuroraPanelTweaksExtension extends Extension {
     }
 
     disable() {
+        if (this._inj) {
+            this._inj.clear();
+            this._inj = null;
+        }
         if (this._idleInitId) {
             GLib.source_remove(this._idleInitId);
             this._idleInitId = 0;
@@ -78,6 +87,49 @@ export default class AuroraPanelTweaksExtension extends Extension {
             this._setPowerSaveMode(0);
             this._offByUs = false;
         }
+    }
+
+    _disableWorkspaceSwitchAnimation() {
+        // Cancel any in-flight switch immediately and bypass the 250ms ease.
+        this._inj.overrideMethod(
+            WorkspaceAnimation.WorkspaceAnimationController.prototype,
+            'animateSwitch',
+            () => function (_from, _to, _direction, onComplete) {
+                onComplete();
+            }
+        );
+        // Make 3-finger swipe snap and activate the target workspace immediately on release.
+        this._inj.overrideMethod(
+            WorkspaceAnimation.WorkspaceAnimationController.prototype,
+            '_switchWorkspaceEnd',
+            () => function (_tracker, _duration, endProgress) {
+                if (!this._switchData)
+                    return;
+                const switchData = this._switchData;
+                const newWs = switchData.baseMonitorGroup.findClosestWorkspace(endProgress);
+                if (newWs && !newWs.active)
+                    newWs.activate(Clutter.get_current_event_time());
+                this._finishWorkspaceSwitch(switchData);
+            }
+        );
+    }
+
+    _disableLinshotAnimation() {
+        const wmProto = Object.getPrototypeOf(Main.wm);
+        this._inj.overrideMethod(
+            wmProto,
+            '_shouldAnimateActor',
+            original => function (actor, types) {
+                const win = actor?.meta_window;
+                if (win) {
+                    const wm = (win.get_wm_class() || '').toLowerCase();
+                    const title = (win.get_title() || '').toLowerCase();
+                    if (wm === 'linshot' || title.startsWith('linshot'))
+                        return false;
+                }
+                return original.call(this, actor, types);
+            }
+        );
     }
 
     _hookPowerProfiles() {

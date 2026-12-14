@@ -1,0 +1,36 @@
+/* Even out spacing and alignment in the bottom-right tray, clock, and quickSettings. */
+#panel #panelRight .panel-button,
+#panel #panelCenter .panel-button,
+.dashtopanelMainPanel #panelRight .panel-button,
+.dashtopanelMainPanel #panelCenter .panel-button {
+    -natural-hpadding: 5px;
+    -minimum-hpadding: 4px;
+    padding: 0px 5px;
+    margin: 0px;
+}
+
+#panel .panel-status-indicators-box,
+.dashtopanelMainPanel .panel-status-indicators-box {
+    spacing: 10px;
+    padding: 0px;
+    margin: 0px;
+}
+
+#panel .panel-status-indicators-box .system-status-icon,
+.dashtopanelMainPanel .panel-status-indicators-box .system-status-icon {
+    padding: 0px;
+    margin: 0px;
+}
+
+#panel .power-status,
+.dashtopanelMainPanel .power-status {
+    spacing: 4px;
+    padding: 0px;
+    margin: 0px;
+}
+
+#panel .clock-display,
+.dashtopanelMainPanel .clock-display {
+    padding: 0px;
+    margin: 0px;
+}
