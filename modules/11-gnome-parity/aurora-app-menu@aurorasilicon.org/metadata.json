@@ -1,0 +1,8 @@
+{
+  "uuid": "aurora-app-menu@aurorasilicon.org",
+  "name": "Aurora App Menu",
+  "description": "Compact Budgie-style popup application menu for the bottom-left taskbar button.",
+  "shell-version": ["50", "51"],
+  "settings-schema": "org.gnome.shell.extensions.aurora-app-menu",
+  "version": 1
+}

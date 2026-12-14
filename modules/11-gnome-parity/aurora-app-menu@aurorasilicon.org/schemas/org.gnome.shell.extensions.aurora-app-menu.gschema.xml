@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.aurora-app-menu"
+          path="/org/gnome/shell/extensions/aurora-app-menu/">
+    <key name="toggle-menu-shortcut" type="as">
+      <default>['&lt;Super&gt;a']</default>
+      <summary>Toggle compact app menu</summary>
+    </key>
+  </schema>
+</schemalist>
