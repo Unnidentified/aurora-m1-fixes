@@ -1,6 +1,6 @@
-# 08 Capture (Linshot)
+# 08 Capture (Linshot) [Shared Binary / Budgie labwc Watcher]
 
-Screenshot tool Linshot: `Super+Shift+4` region, `Super+Shift+3` full screen.
+Screenshot tool Linshot: `Super+Shift+4` region, `Super+Shift+3` full screen. The `linshot` binary, `linshot*.svg` icons, and desktop entry are shared (bound via `apply-gnome-parity.py` on GNOME and `install.sh` + `aurora-screenshot-binds.service` on Budgie/labwc, gated to Budgie via `ExecCondition`).
 
 ## Install
 

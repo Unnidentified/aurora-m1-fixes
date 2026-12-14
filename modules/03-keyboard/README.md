@@ -1,6 +1,6 @@
-# 03 Keyboard
+# 03 Keyboard [Budgie Fallback + Shared XKB Layout]
 
-British Apple layout, macOS repeat speed, no Caps Lock popup, Cmd+V paste.
+British Apple XKB layout (shared via `~/.config/xkb/symbols/gb`) plus Budgie/labwc key repeat watcher, no Caps Lock popup, and Cmd+C/V paste (`aurora-cmd-clipboard` for labwc; GNOME uses `modules/11-gnome-parity/aurora-cmd-clipboard@aurorasilicon.org`).
 
 ## Install
 

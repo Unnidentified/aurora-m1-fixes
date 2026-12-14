@@ -1,6 +1,6 @@
-# 05 Display and Power
+# 05 Display and Power [Shared Power & Brightness / Budgie Display & Colour]
 
-Brightness keys reach a truly off screen, Aurora Displays & colour daemon (Night Light, True Tone, panel ICC), real power saver (`tuned-ppd`), and 80% battery cap.
+Brightness keys reach a truly off screen (`aurora-brightness-off.py` adapts dynamically: Mutter `PowerSaveMode` on GNOME, `aurora-dpms` on Budgie/labwc), real power saver (`tuned-ppd`), and 80% battery cap (shared). Aurora Displays & colour daemon (`displaycolor/`, `OnlyShowIn=Budgie;`, `aurora-color.service` gated to Budgie) are for Budgie only since GNOME handles Displays and Night Light natively.
 
 ## Install
 

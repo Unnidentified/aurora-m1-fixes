@@ -1,4 +1,4 @@
-# 00 Base Install
+# 00 Base Install [Shared — GNOME & Budgie]
 
 This module has no files to copy. It is the exact starting path.
 
