@@ -1,8 +1,11 @@
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
+import GObject from 'gi://GObject';
+import Shell from 'gi://Shell';
 import {Extension, InjectionManager} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import * as SwipeTracker from 'resource:///org/gnome/shell/ui/swipeTracker.js';
 import * as WorkspaceAnimation from 'resource:///org/gnome/shell/ui/workspaceAnimation.js';
 
 const MUTTER_BUS = 'org.gnome.Mutter.DisplayConfig';
@@ -23,6 +26,13 @@ export default class AuroraPanelTweaksExtension extends Extension {
         this._datePad = null;
         this._datePadVisibleId = 0;
         this._datePadConstraints = [];
+        this._wacSwipeTracker = null;
+        this._wacTrackerNotifyId = 0;
+        this._wsSwipeTracker = null;
+        this._wsSwipeIds = [];
+        this._wsModBinding = null;
+        this._swipeStartIdx = 0;
+        this._swipeTriggered = false;
         this._inj = new InjectionManager();
 
         this._disableWorkspaceSwitchAnimation();
@@ -41,6 +51,36 @@ export default class AuroraPanelTweaksExtension extends Extension {
     }
 
     disable() {
+        for (const [obj, id] of this._wsSwipeIds) {
+            if (obj && id) {
+                try {
+                    obj.disconnect(id);
+                } catch (_e) {
+                    // Already disconnected.
+                }
+            }
+        }
+        this._wsSwipeIds = [];
+        if (this._wsModBinding) {
+            this._wsModBinding.unbind();
+            this._wsModBinding = null;
+        }
+        if (this._wsSwipeTracker) {
+            this._wsSwipeTracker.destroy();
+            this._wsSwipeTracker = null;
+        }
+        if (this._wacTrackerNotifyId && this._wacSwipeTracker) {
+            try {
+                this._wacSwipeTracker.disconnect(this._wacTrackerNotifyId);
+            } catch (_e) {
+                // Already disconnected.
+            }
+        }
+        this._wacTrackerNotifyId = 0;
+        if (this._wacSwipeTracker) {
+            this._wacSwipeTracker.enabled = !Main.overview.visible;
+            this._wacSwipeTracker = null;
+        }
         if (this._inj) {
             this._inj.clear();
             this._inj = null;
@@ -141,7 +181,7 @@ export default class AuroraPanelTweaksExtension extends Extension {
     }
 
     _disableWorkspaceSwitchAnimation() {
-        // Cancel any in-flight switch immediately and bypass the 250ms ease.
+        // Cancel any in-flight keyboard/panel switch immediately and bypass the 250ms ease.
         this._inj.overrideMethod(
             WorkspaceAnimation.WorkspaceAnimationController.prototype,
             'animateSwitch',
@@ -149,20 +189,96 @@ export default class AuroraPanelTweaksExtension extends Extension {
                 onComplete();
             }
         );
-        // Make 3-finger swipe snap and activate the target workspace immediately on release.
-        this._inj.overrideMethod(
-            WorkspaceAnimation.WorkspaceAnimationController.prototype,
-            '_switchWorkspaceEnd',
-            () => function (_tracker, _duration, endProgress) {
-                if (!this._switchData)
-                    return;
-                const switchData = this._switchData;
-                const newWs = switchData.baseMonitorGroup.findClosestWorkspace(endProgress);
-                if (newWs && !newWs.active)
-                    newWs.activate(Clutter.get_current_event_time());
-                this._finishWorkspaceSwitch(switchData);
+
+        // WorkspaceAnimationController binds its _swipeTracker callbacks in its constructor
+        // before extensions load, so disable GNOME's built-in swipe tracker (which creates
+        // cloned MonitorGroups and slides them with black gaps) and keep it disabled across
+        // overview open/close transitions.
+        const wac = Main.wm._workspaceAnimation;
+        if (wac?._swipeTracker) {
+            this._wacSwipeTracker = wac._swipeTracker;
+            this._wacSwipeTracker.enabled = false;
+            this._wacTrackerNotifyId = this._wacSwipeTracker.connect('notify::enabled', st => {
+                if (st.enabled)
+                    st.enabled = false;
+            });
+        }
+
+        // Replace with a lightweight horizontal/vertical SwipeTracker that switches
+        // workspaces instantaneously without building MonitorGroups or animating.
+        const tracker = new SwipeTracker.SwipeTracker(
+            global.stage,
+            Clutter.Orientation.HORIZONTAL,
+            Shell.ActionMode.NORMAL,
+            {
+                allowDrag: false,
+                phase: Clutter.EventPhase.CAPTURE,
+                name: 'Aurora instant workspace swipe',
             }
         );
+        this._wsSwipeTracker = tracker;
+        this._wsModBinding = global.display.bind_property(
+            'compositor-modifiers',
+            tracker,
+            'scroll-modifiers',
+            GObject.BindingFlags.SYNC_CREATE
+        );
+        this._wsSwipeIds.push([
+            Main.overview,
+            Main.overview.connect('showing', () => {
+                if (this._wsSwipeTracker)
+                    this._wsSwipeTracker.enabled = false;
+            }),
+        ]);
+        this._wsSwipeIds.push([
+            Main.overview,
+            Main.overview.connect('hiding', () => {
+                if (this._wsSwipeTracker)
+                    this._wsSwipeTracker.enabled = true;
+            }),
+        ]);
+        this._wsSwipeIds.push([
+            tracker,
+            tracker.connect('begin', t => {
+                const wm = global.workspace_manager;
+                t.orientation = wm.layout_rows !== -1
+                    ? Clutter.Orientation.HORIZONTAL
+                    : Clutter.Orientation.VERTICAL;
+                const n = wm.get_n_workspaces();
+                const active = wm.get_active_workspace_index();
+                this._swipeStartIdx = active;
+                this._swipeTriggered = false;
+                t.confirmSwipe(400, [...Array(n).keys()], active, active);
+            }),
+        ]);
+        this._wsSwipeIds.push([
+            tracker,
+            tracker.connect('update', (_t, progress) => {
+                if (this._swipeTriggered)
+                    return;
+                const delta = progress - this._swipeStartIdx;
+                if (Math.abs(delta) < 0.22)
+                    return;
+                const wm = global.workspace_manager;
+                const target = Math.max(0, Math.min(wm.get_n_workspaces() - 1, this._swipeStartIdx + (delta > 0 ? 1 : -1)));
+                if (target !== this._swipeStartIdx) {
+                    this._swipeTriggered = true;
+                    wm.get_workspace_by_index(target)?.activate(global.get_current_time());
+                }
+            }),
+        ]);
+        this._wsSwipeIds.push([
+            tracker,
+            tracker.connect('end', (_t, _duration, endProgress) => {
+                if (!this._swipeTriggered) {
+                    const wm = global.workspace_manager;
+                    const target = Math.round(endProgress);
+                    if (target !== this._swipeStartIdx && target >= 0 && target < wm.get_n_workspaces())
+                        wm.get_workspace_by_index(target)?.activate(global.get_current_time());
+                }
+                this._swipeTriggered = false;
+            }),
+        ]);
     }
 
     _disableLinshotAnimation() {
