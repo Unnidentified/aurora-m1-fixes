@@ -2,10 +2,20 @@
 #panel #panelRight .panel-button,
 #panel #panelCenter .panel-button,
 .dashtopanelMainPanel #panelRight .panel-button,
-.dashtopanelMainPanel #panelCenter .panel-button {
+.dashtopanelMainPanel #panelCenter .panel-button,
+#panel .clock-display,
+.dashtopanelMainPanel .clock-display {
     -natural-hpadding: 5px;
-    -minimum-hpadding: 4px;
+    -minimum-hpadding: 5px;
     padding: 0px 5px;
+    margin: 0px;
+}
+
+#panel #panelRight .panel-button .system-status-icon,
+.dashtopanelMainPanel #panelRight .panel-button .system-status-icon,
+#panel #panelRight .panel-button > StBoxLayout,
+.dashtopanelMainPanel #panelRight .panel-button > StBoxLayout {
+    padding: 0px;
     margin: 0px;
 }
 
@@ -29,8 +39,21 @@
     margin: 0px;
 }
 
-#panel .clock-display,
-.dashtopanelMainPanel .clock-display {
+#panel .clock-display .clock-display-box,
+.dashtopanelMainPanel .clock-display .clock-display-box {
+    spacing: 10px;
+    padding: 0px;
+    margin: 0px;
+}
+
+#panel .clock-display .clock,
+.dashtopanelMainPanel .clock-display .clock {
+    padding: 0px;
+    margin: 0px;
+}
+
+#panel .clock-display .messages-indicator,
+.dashtopanelMainPanel .clock-display .messages-indicator {
     padding: 0px;
     margin: 0px;
 }

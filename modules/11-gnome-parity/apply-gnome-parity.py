@@ -201,7 +201,7 @@ def main():
     gset(dtp, "appicon-padding", "4", dtp_schemas)
     gset(dtp, "leftbox-padding", "0", dtp_schemas)
     gset(dtp, "tray-size", "16", dtp_schemas)
-    gset(dtp, "tray-padding", "4", dtp_schemas)
+    gset(dtp, "tray-padding", "5", dtp_schemas)
     gset(dtp, "status-icon-padding", "0", dtp_schemas)
     gset(dtp, "showdesktop-button-width", "10", dtp_schemas)
     gset(dtp, "extension-version", "74", dtp_schemas)
