@@ -1,0 +1,7 @@
+[Aurora Force Touch Trackpad]
+MatchUdevType=touchpad
+MatchName=Aurora Force Touch Trackpad
+ModelAppleTouchpad=1
+AttrSizeHint=104x75
+AttrTouchSizeRange=150:130
+AttrPalmSizeThreshold=1600

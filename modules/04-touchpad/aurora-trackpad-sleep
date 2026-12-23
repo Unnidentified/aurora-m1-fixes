@@ -1,0 +1,7 @@
+#!/bin/sh
+# Restore Aurora trackpad haptic mode & firmware waveform shaping after resume.
+case "$1" in
+  post)
+    /usr/local/bin/aurora-trackpad-helper restore-boot >/dev/null 2>&1 || true
+    ;;
+esac

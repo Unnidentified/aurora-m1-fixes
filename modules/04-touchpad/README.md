@@ -1,6 +1,6 @@
 # 04 Touchpad [Shared — GNOME & Budgie]
 
-macOS feel trackpad through patched libinput (maccurves) and light Force Touch haptics (`hid_magicmouse`): pointer curve, scroll curve, momentum, softer click vibration.
+macOS feel trackpad through patched libinput (`maccurves` + M1 Pro ProductID 834 scroll curve) and full Force Touch / `Actuator_10` haptic replication (`aurora-force-touchd` + firmware waveform shaper): pointer curve, Product 834 scroll acceleration & momentum, click press/release strength & Gaussian softness, tone harmonics control, `MTForceFilter`, motion suppression, optional Deep Force Click & hold detents.
 
 ## Install
 
@@ -8,14 +8,18 @@ Run `bash modules/04-touchpad/install.sh` (asks for sudo for build dependencies 
 
 1. Install build dependencies (`git`, `meson`, `ninja-build`, `pkgconf-pkg-config`, `gcc`, `libinput-devel`, `libevdev-devel`, `systemd-devel`, `mtdev-devel`, `libwacom-devel`).
 2. Copy `maccurves` from `$BACKUP_DIR/04-touchpad/maccurves/` (or clone upstream if absent) and run `bash build.sh install`. Re-run after any system `libinput` update.
-3. Restore `/etc/libinput/macos-scroll-scale` (`0.082`) and `~/.config/environment.d/99-maccurves.conf` (`LIBINPUT_TOUCHPAD_PALM=stock`, `LIBINPUT_TOUCHPAD_SCROLL_SCALE=0.25`, which overrides the system file).
-4. Install `/etc/udev/rules.d/99-apple-trackpad-haptics.rules` (`click_strength=6,3` on `hid-apple-mtp-haptic`) and apply it live to `/sys/bus/hid/drivers/hid-apple-mtp-haptic/*/click_strength`.
-5. Install the live mini configurator (`aurora-trackpad`, `aurora-trackpad-helper`, Polkit policy, and **Trackpad Settings** desktop launcher).
+3. Restore `/etc/libinput/macos-scroll-scale` (`0.082`) and `~/.config/environment.d/99-maccurves.conf` (`LIBINPUT_TOUCHPAD_PALM=stock`, `LIBINPUT_TOUCHPAD_SCROLL_SCALE=0.25`, `LIBINPUT_TOUCHPAD_SCROLL_CURVE=product834`, `LIBINPUT_TOUCHPAD_SCROLL_SLIDER=0.3125`).
+4. Compile & install `/usr/local/bin/aurora-force-touchd`, `/etc/systemd/system/aurora-force-touch.service`, `/etc/systemd/system/aurora-trackpad-boot.service`, `/usr/lib/systemd/system-sleep/aurora-trackpad`, `/etc/udev/rules.d/99-aurora-force-touch.rules`, and `/etc/libinput/local-overrides.quirks`.
+5. Install the live configurator (`aurora-trackpad`, `aurora-trackpad-helper`, Polkit policy, and **Trackpad Settings** desktop launcher).
 6. Apply `apply-gsettings.sh`, then log out and back in.
 
-## Mini Configurator
+## Configurator & Ported Internals
 
-Launch **Trackpad Settings** from the start menu (or run `aurora-trackpad`) to adjust live haptic `click_strength` (`press,release` sliders & presets with optional reboot persistence via `aurora-trackpad-helper` + Polkit), live GNOME pointer/scroll speed & gestures, and `99-maccurves.conf`.
+Launch **Trackpad Settings** (`aurora-trackpad`) for live control across three tabs:
+
+- **Haptics & Force Touch**: Switch seamlessly between **Host Force Touch Engine** (`0x21 = 1` + `0x53` over `aurora-force-touchd`) and **Hardware Firmware Mode** (`0x22` / `0x23` full waveform shaping). Includes live cairo force meter telemetry (`ABS_MT_PRESSURE` + filtered force), one-click `0x53` waveform audition (`ID 1` Lift, `ID 2` Press, `ID 5` Tap, `ID 6` Deep, `ID 15` Detent), Gaussian softness sliders, 3-tone harmonic multipliers (`Off` mirrors `Actuator_10` Light click's `ToneMultipliers.Light = 0` to eliminate firmware buzz), `MTForceFilter` smoothing, independent press/release hysteresis thresholds, motion & scroll click suppression, Stage 2 Deep Force Click (`KEY_FORCE_CLICK`), and `ActuateDetents`.
+- **Scroll & Pointer**: Live GNOME speed/gestures + ProductID 834 `HIDScrollAccelerationTable` (`LIBINPUT_TOUCHPAD_SCROLL_CURVE=product834`, index `0.3125`) and `maccurves` palm rules.
+- **Hardware & Backup**: Live readback of HID reports (`0x21`, `0x22`, `0x23`), sysfs `click_strength`, systemd status, and one-click restore of `/home/gefaaass/Backups/trackpad-backup-2026-12-23`.
 
 ## Haptic Tuning
 
@@ -41,8 +45,11 @@ Omarchy Trackpad Plus was evaluated and rejected for this machine: it needs Hypr
 ```sh
 cd ~/Projects/maccurves && bash build.sh restore
 sudo dnf reinstall -y libinput
-sudo rm -f /etc/modprobe.d/apple-trackpad-haptics.conf /etc/udev/rules.d/99-apple-trackpad-haptics.rules
-sudo rm -f /usr/local/bin/aurora-trackpad /usr/local/bin/aurora-trackpad-helper
+sudo systemctl disable --now aurora-force-touch.service aurora-trackpad-boot.service || true
+sudo rm -f /etc/modprobe.d/apple-trackpad-haptics.conf /etc/udev/rules.d/99-apple-trackpad-haptics.rules /etc/udev/rules.d/99-aurora-force-touch.rules
+sudo rm -f /etc/systemd/system/aurora-force-touch.service /etc/systemd/system/aurora-trackpad-boot.service /usr/lib/systemd/system-sleep/aurora-trackpad /etc/libinput/local-overrides.quirks
+sudo rm -f /usr/local/bin/aurora-trackpad /usr/local/bin/aurora-trackpad-helper /usr/local/bin/aurora-force-touchd
+sudo rm -rf /etc/aurora-trackpad
 sudo rm -f /usr/share/polkit-1/actions/org.aurora.trackpad.policy /usr/share/applications/org.aurora.Trackpad.desktop
 sudo udevadm control --reload-rules
 echo 0,0 | sudo tee /sys/bus/hid/drivers/hid-apple-mtp-haptic/*/click_strength >/dev/null

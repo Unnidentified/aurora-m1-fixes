@@ -1,560 +1,1013 @@
-#!/usr/bin/env python3
-"""Aurora Trackpad Settings — live haptics, pointer/scroll, and maccurves configurator."""
-
-from pathlib import Path
+#!/usr/bin/python3
+"""Aurora Trackpad — Full M1 Pro Haptics, Force Touch & macOS Curve Configurator."""
+import base64
+import json
+import os
 import re
+import socket
 import subprocess
-import sys
+import threading
+from pathlib import Path
 
 import gi
-
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
 
-APP_ID = "org.aurora.Trackpad"
-TOUCHPAD_SCHEMA = "org.gnome.desktop.peripherals.touchpad"
-HAPTIC_DRIVER_DIR = Path("/sys/bus/hid/drivers/hid-apple-mtp-haptic")
-UDEV_RULE = Path("/etc/udev/rules.d/99-apple-trackpad-haptics.rules")
-ENV_CONF = Path.home() / ".config/environment.d/99-maccurves.conf"
-HELPER_PATH = "/usr/local/bin/aurora-trackpad-helper"
-APPLE_DEFAULT_PRESS = 35
-APPLE_DEFAULT_RELEASE = 19
+SCHEMA = "org.gnome.desktop.peripherals.touchpad"
+HELPER = "/usr/local/bin/aurora-trackpad-helper"
+ENV_FILE = Path.home() / ".config/environment.d/99-maccurves.conf"
+TELEM_SOCK = "/run/aurora-trackpad/live.sock"
+BACKUP_DIR = Path.home() / "Backups/trackpad-backup-2026-12-23"
 
-PRESETS = [
-    ("Whisper", 3, 2),
-    ("Very Low", 6, 3),
-    ("Light", 12, 6),
-    ("Default", 0, 0),
-    ("Firm", 50, 28),
+TONE_BASE = [
+    {"type": 3, "delay": 0x22, "dur": 0x48, "freq": 0x49, "name": "Tone 1 (325 Hz Sawtooth)", "med_amp": 2},
+    {"type": 1, "delay": 0x60, "dur": 0x17, "freq": 0x2d, "name": "Tone 2 (520 Hz Sine)", "med_amp": 4},
+    {"type": 3, "delay": 0x18, "dur": 0x32, "freq": 0x1e, "name": "Tone 3 (770 Hz Sawtooth)", "med_amp": 2},
 ]
 
-CSS = b"""
-.click-pad {
-    min-height: 64px;
-    border-radius: 12px;
-    border: 1px solid alpha(@window_fg_color, 0.16);
-    background-color: alpha(@window_fg_color, 0.05);
-    transition: background-color 80ms ease, border-color 80ms ease;
+TONE_MULTIPLIERS = {
+    "off": (0.0, [0, 0, 0]),
+    "subtle": (0.5, [1, 2, 1]),
+    "medium": (1.0, [2, 4, 2]),
+    "firm": (1.5, [3, 6, 3]),
 }
-.click-pad.pressed {
-    background-color: alpha(@accent_bg_color, 0.28);
-    border-color: @accent_bg_color;
-}
-.preset-pill {
-    padding: 4px 10px;
-    min-height: 28px;
-    font-size: 12px;
-}
-.status-badge {
-    font-family: monospace;
-    font-size: 12px;
-    padding: 3px 8px;
-    border-radius: 999px;
-    background-color: alpha(@window_fg_color, 0.09);
-}
-"""
+
+# Actuator_10 (ProductID 834) presets:
+# (label, press_str, rel_str, press_soft, rel_soft, tone_preset, press_thr, rel_thr)
+ACTUATOR_PRESETS = [
+    ("Whisper (Ultra Low)", 3, 2, 168, 144, "off", 95, 58),
+    ("Very Low (Crisp)", 6, 3, 168, 144, "off", 105, 64),
+    ("Soft Low", 12, 6, 168, 144, "off", 105, 64),
+    ("macOS Light", 30, 16, 168, 144, "off", 102, 64),
+    ("macOS Medium", 35, 19, 168, 144, "medium", 120, 75),
+    ("macOS Firm", 44, 19, 168, 144, "firm", 156, 98),
+]
 
 
-def read_live_click_strength() -> tuple[int, int] | None:
-    nodes = sorted(HAPTIC_DRIVER_DIR.glob("*/click_strength"))
-    if not nodes:
-        return None
-    raw = nodes[0].read_text(encoding="utf-8").strip()
-    parts = raw.split(",")
-    if len(parts) != 2:
-        return None
-    return int(parts[0]), int(parts[1])
+def read_env_conf() -> dict[str, str]:
+    vals: dict[str, str] = {}
+    if ENV_FILE.exists():
+        for line in ENV_FILE.read_text(encoding="utf-8").splitlines():
+            s = line.strip()
+            if not s or s.startswith("#") or "=" not in s:
+                continue
+            k, v = s.split("=", 1)
+            vals[k.strip()] = v.strip()
+    if "LIBINPUT_TOUCHPAD_SCROLL_SCALE" not in vals:
+        p = Path("/etc/libinput/macos-scroll-scale")
+        if p.exists():
+            vals["LIBINPUT_TOUCHPAD_SCROLL_SCALE"] = p.read_text(encoding="utf-8").strip() or "0.25"
+    return vals
 
 
-def read_saved_rule_strength() -> tuple[int, int] | None:
-    try:
-        text = UDEV_RULE.read_text(encoding="utf-8")
-    except OSError:
-        return None
-    m = re.search(r'ATTR\{click_strength\}="(\d+),(\d+)"', text)
-    if not m:
-        return None
-    return int(m.group(1)), int(m.group(2))
+def write_env_conf(vals: dict[str, str]) -> None:
+    ENV_FILE.parent.mkdir(parents=True, exist_ok=True)
+    lines = [
+        "# Managed by aurora-trackpad (relogin or reboot applies env changes to compositor).",
+        f"LIBINPUT_TOUCHPAD_SCROLL_SCALE={vals.get('LIBINPUT_TOUCHPAD_SCROLL_SCALE', '0.25')}",
+        f"LIBINPUT_TOUCHPAD_SCROLL_CURVE={vals.get('LIBINPUT_TOUCHPAD_SCROLL_CURVE', 'product834')}",
+        f"LIBINPUT_TOUCHPAD_SCROLL_SLIDER={vals.get('LIBINPUT_TOUCHPAD_SCROLL_SLIDER', '0.3125')}",
+        f"LIBINPUT_TOUCHPAD_PALM={vals.get('LIBINPUT_TOUCHPAD_PALM', 'stock')}",
+        f"LIBINPUT_PALM_FIRM={vals.get('LIBINPUT_PALM_FIRM', '15')}",
+        f"LIBINPUT_PALM_EDGE={vals.get('LIBINPUT_PALM_EDGE', '40')}",
+        f"LIBINPUT_PALM_MAJOR={vals.get('LIBINPUT_PALM_MAJOR', '740')}",
+    ]
+    if vals.get("LIBINPUT_TOUCHPAD_SCROLL") == "stock":
+        lines.append("LIBINPUT_TOUCHPAD_SCROLL=stock")
+    if vals.get("LIBINPUT_TOUCHPAD_ACCEL") == "adaptive":
+        lines.append("LIBINPUT_TOUCHPAD_ACCEL=adaptive")
+    ENV_FILE.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
-def is_maccurves_active() -> bool:
-    for candidate in (
-        Path("/usr/lib64/libinput.so.10"),
-        Path("/usr/lib/libinput.so.10"),
-    ):
-        if candidate.exists():
-            try:
-                data = candidate.read_bytes()
-                if b"LIBINPUT_TOUCHPAD_ACCEL" in data:
-                    return True
-            except OSError:
-                pass
-    return False
+class ForceMeterWidget(Gtk.DrawingArea):
+    """Live cairo force bar showing filtered/raw pressure and Press/Release/Deep thresholds."""
 
+    def __init__(self) -> None:
+        super().__init__()
+        self.set_content_height(46)
+        self.set_hexpand(True)
+        self.set_draw_func(self._draw)
+        self.raw = 0
+        self.filt = 0
+        self.press_thr = 105
+        self.rel_thr = 64
+        self.deep_thr = 480
+        self.deep_enabled = False
+        self.btn = False
+        self.deep = False
 
-def read_env_conf() -> tuple[float, bool]:
-    """Return (scroll_scale, palm_stock) from ~/.config/environment.d/99-maccurves.conf."""
-    scale = 0.25
-    palm_stock = True
-    if not ENV_CONF.exists():
-        return scale, palm_stock
-    for line in ENV_CONF.read_text(encoding="utf-8").splitlines():
-        s = line.strip()
-        if not s or s.startswith("#") or "=" not in s:
-            continue
-        k, v = s.split("=", 1)
-        if k.strip() == "LIBINPUT_TOUCHPAD_SCROLL_SCALE":
-            try:
-                scale = float(v.strip())
-            except ValueError:
-                pass
-        elif k.strip() == "LIBINPUT_TOUCHPAD_PALM":
-            palm_stock = v.strip().lower() == "stock"
-    return scale, palm_stock
+    def update_state(self, data: dict) -> None:
+        self.raw = int(data.get("raw", 0))
+        self.filt = int(data.get("filt", 0))
+        self.press_thr = max(1, int(data.get("thr", self.press_thr)))
+        self.rel_thr = max(1, int(data.get("rel", self.rel_thr)))
+        self.deep_thr = max(self.press_thr + 20, int(data.get("deep_thr", self.deep_thr)))
+        self.btn = bool(data.get("btn", 0))
+        self.deep = bool(data.get("deep", 0))
+        self.queue_draw()
 
+    def _draw(self, _area, cr, w: int, h: int) -> None:
+        max_scale = max(650.0, float(self.deep_thr) * 1.25 if self.deep_enabled else float(self.press_thr) * 2.2)
+        bar_y, bar_h = 8.0, float(h) - 22.0
 
-def write_env_conf(scale: float, palm_stock: bool) -> None:
-    ENV_CONF.parent.mkdir(parents=True, exist_ok=True)
-    lines = ENV_CONF.read_text(encoding="utf-8").splitlines() if ENV_CONF.exists() else []
-    out: list[str] = []
-    saw_scale = False
-    saw_palm = False
-    for line in lines:
-        s = line.strip()
-        if s.startswith("LIBINPUT_TOUCHPAD_SCROLL_SCALE="):
-            out.append(f"LIBINPUT_TOUCHPAD_SCROLL_SCALE={scale:.2f}")
-            saw_scale = True
-        elif s.startswith("LIBINPUT_TOUCHPAD_PALM="):
-            out.append(f"LIBINPUT_TOUCHPAD_PALM={'stock' if palm_stock else 'macos'}")
-            saw_palm = True
+        # Background track
+        cr.set_source_rgba(0.5, 0.5, 0.5, 0.18)
+        cr.rectangle(0, bar_y, w, bar_h)
+        cr.fill()
+
+        # Filtered pressure fill
+        frac = min(1.0, max(0.0, float(self.filt) / max_scale))
+        if self.deep:
+            cr.set_source_rgba(0.88, 0.36, 0.25, 0.92)
+        elif self.btn:
+            cr.set_source_rgba(0.24, 0.68, 0.48, 0.92)
         else:
-            out.append(line)
-    if not saw_palm:
-        out.append(f"LIBINPUT_TOUCHPAD_PALM={'stock' if palm_stock else 'macos'}")
-    if not saw_scale:
-        out.append(f"LIBINPUT_TOUCHPAD_SCROLL_SCALE={scale:.2f}")
-    tmp = ENV_CONF.with_suffix(".conf.tmp")
-    tmp.write_text("\n".join(out) + "\n", encoding="utf-8")
-    tmp.replace(ENV_CONF)
+            cr.set_source_rgba(0.38, 0.62, 0.92, 0.85)
+        cr.rectangle(0, bar_y, w * frac, bar_h)
+        cr.fill()
+
+        # Raw peak hairline
+        raw_x = min(float(w - 2), max(0.0, (float(self.raw) / max_scale) * w))
+        if self.raw > 0:
+            cr.set_source_rgba(0.95, 0.95, 0.95, 0.85)
+            cr.set_line_width(2.0)
+            cr.move_to(raw_x, bar_y)
+            cr.line_to(raw_x, bar_y + bar_h)
+            cr.stroke()
+
+        # Threshold markers
+        markers = [
+            (self.rel_thr, (0.95, 0.72, 0.25, 0.9), f"Rel {self.rel_thr}"),
+            (self.press_thr, (0.98, 0.98, 0.98, 0.95), f"Press {self.press_thr}"),
+        ]
+        if self.deep_enabled:
+            markers.append((self.deep_thr, (0.95, 0.42, 0.35, 0.95), f"Deep {self.deep_thr}"))
+
+        cr.select_font_face("Sans", 0, 0)
+        cr.set_font_size(10.0)
+        for val, rgba, label in markers:
+            x = min(float(w - 2), max(1.0, (float(val) / max_scale) * w))
+            cr.set_source_rgba(*rgba)
+            cr.set_line_width(1.5)
+            cr.move_to(x, bar_y - 3)
+            cr.line_to(x, bar_y + bar_h + 3)
+            cr.stroke()
+            tx = max(2.0, min(float(w) - 56.0, x - 18.0))
+            cr.move_to(tx, float(h) - 2.0)
+            cr.show_text(label)
 
 
 class TrackpadWindow(Adw.ApplicationWindow):
-    """Compact live configurator for Apple trackpad haptics, libinput, and GNOME settings."""
-
-    def __init__(self, app: Adw.Application):
+    def __init__(self, app: Adw.Application) -> None:
         super().__init__(application=app, title="Trackpad Settings")
-        self.set_default_size(560, 740)
-
-        self._settings = Gio.Settings.new(TOUCHPAD_SCHEMA)
+        self.set_default_size(640, 820)
+        self.gs = Gio.Settings.new(SCHEMA)
+        self.env_vals = read_env_conf()
+        self.cfg: dict = {}
+        self.live: dict = {}
         self._syncing = False
-        self._debounce_id = 0
-        self._in_flight = False
-        self._queued_op: tuple[str, int, int] | None = None
-        self._click_count = 0
+        self._apply_timer: int | None = None
+        self._telem_stop = False
 
-        self._toast_overlay = Adw.ToastOverlay()
-        toolbar_view = Adw.ToolbarView()
+        root = Adw.ToolbarView()
+        self.set_content(root)
+
         header = Adw.HeaderBar()
-        self._status_label = Gtk.Label(css_classes=["status-badge"])
-        header.pack_end(self._status_label)
-        toolbar_view.add_top_bar(header)
+        self.stack = Adw.ViewStack()
+        switcher = Adw.ViewSwitcher(stack=self.stack, policy=Adw.ViewSwitcherPolicy.WIDE)
+        header.set_title_widget(switcher)
 
+        self.status_badge = Gtk.Label(label="Ready")
+        self.status_badge.add_css_class("dim-label")
+        self.status_badge.add_css_class("caption")
+        header.pack_end(self.status_badge)
+        root.add_top_bar(header)
+
+        self.banner = Adw.Banner(title="Compositor environment changed — log out and back in for scroll/accel curve updates.")
+        self.banner.set_revealed(False)
+        vbox_main = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        vbox_main.append(self.banner)
+        vbox_main.append(self.stack)
+        root.set_content(vbox_main)
+
+        self._build_haptics_tab()
+        self._build_scroll_tab()
+        self._build_inspector_tab()
+
+        self._load_state_from_helper()
+        self._sync_ui_from_state()
+        self._start_telemetry_thread()
+        self.connect("close-request", self._on_close)
+
+    def _on_close(self, _win) -> bool:
+        self._telem_stop = True
+        return False
+
+    # ------------------------------------------------------------------ Helper IPC
+    def _helper_run(self, *args: str) -> subprocess.CompletedProcess:
+        cmd = [HELPER, *args] if os.geteuid() == 0 else ["pkexec", HELPER, *args]
+        return subprocess.run(cmd, capture_output=True, text=True, check=False)
+
+    def _load_state_from_helper(self) -> None:
+        r = self._helper_run("get-all")
+        if r.returncode == 0 and r.stdout.strip():
+            try:
+                data = json.loads(r.stdout.strip())
+                self.cfg = data.get("config", {})
+                self.live = data.get("live", {})
+                return
+            except json.JSONDecodeError:
+                pass
+        self.status_badge.set_label("Helper offline")
+
+    def _schedule_apply(self) -> None:
+        if self._syncing:
+            return
+        if self._apply_timer:
+            GLib.source_remove(self._apply_timer)
+        self._apply_timer = GLib.timeout_add(110, self._flush_apply)
+
+    def _flush_apply(self) -> bool:
+        self._apply_timer = None
+        if not self.cfg:
+            return False
+        b64 = base64.b64encode(json.dumps(self.cfg).encode("utf-8")).decode("ascii")
+        self.status_badge.set_label("Applying…")
+
+        def worker():
+            res = self._helper_run("apply-b64", b64)
+            GLib.idle_add(self._on_applied, res.returncode, res.stderr.strip())
+
+        threading.Thread(target=worker, daemon=True).start()
+        return False
+
+    def _on_applied(self, rc: int, err: str) -> bool:
+        if rc == 0:
+            self.status_badge.set_label("Saved live")
+            self._load_state_from_helper()
+            self._refresh_inspector_labels()
+        else:
+            self.status_badge.set_label(f"Err: {err[:28] or rc}")
+        return False
+
+    def _play_test(self, kind: str) -> None:
+        strength = int(self.cfg.get("press_strength", 6))
+        soft = int(self.cfg.get("press_softness", 168))
+        tones = self.cfg.get("tones", [{}, {}, {}])
+        t0, t1, t2 = (int(t.get("amp", 0)) for t in tones)
+        if kind == "release":
+            strength = int(self.cfg.get("release_strength", 3))
+            soft = int(self.cfg.get("release_softness", 144))
+        elif kind == "deep":
+            strength = int(self.cfg.get("deep_strength", 12))
+            soft = int(self.cfg.get("deep_softness", 168))
+            mul = float(self.cfg.get("deep_tone_mul", 0.0))
+            t0, t1, t2 = round(8 * mul), round(3 * mul), 0
+        elif kind == "detent":
+            strength = int(self.cfg.get("detent_strength", 14))
+        elif kind == "tap":
+            strength = max(4, round(strength * 0.7))
+        threading.Thread(
+            target=lambda: self._helper_run("play", kind, str(strength), str(soft), str(t0), str(t1), str(t2)),
+            daemon=True,
+        ).start()
+
+    # ------------------------------------------------------------------ Tab 1: Haptics & Force Touch
+    def _build_haptics_tab(self) -> None:
         page = Adw.PreferencesPage()
-        page.add(self._build_haptics_group())
-        page.add(self._build_gnome_group())
-        page.add(self._build_maccurves_group())
+        self.stack.add_titled_with_icon(page, "haptics", "Haptics & Force", "input-touchpad-symbolic")
 
-        scrolled = Gtk.ScrolledWindow(child=page)
-        scrolled.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-        toolbar_view.set_content(scrolled)
-        self._toast_overlay.set_child(toolbar_view)
-        self.set_content(self._toast_overlay)
+        # Live Force &amp; Test Pad group
+        g_live = Adw.PreferencesGroup(title="Live Force Meter &amp; Actuator Preview")
+        page.add(g_live)
 
-        self._refresh_haptics_ui()
-        self._sync_gnome_from_settings()
-        self._settings.connect("changed", lambda *_: self._sync_gnome_from_settings())
+        meter_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        meter_box.set_margin_top(10)
+        meter_box.set_margin_bottom(10)
+        meter_box.set_margin_start(12)
+        meter_box.set_margin_end(12)
 
-    def _build_haptics_group(self) -> Adw.PreferencesGroup:
-        group = Adw.PreferencesGroup(
-            title="Haptic Click Strength",
-            description="Adjusts Apple MTP actuator firmware waveform intensity live (default 35, 19).",
+        self.meter = ForceMeterWidget()
+        meter_box.append(self.meter)
+
+        self.telem_label = Gtk.Label(label="Touch the trackpad to inspect live sensor force, speed, and threshold markers.")
+        self.telem_label.add_css_class("caption")
+        self.telem_label.add_css_class("dim-label")
+        self.telem_label.set_halign(Gtk.Align.START)
+        meter_box.append(self.telem_label)
+
+        btn_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        btn_row.set_homogeneous(True)
+        for label, kind in [("Play Press", "press"), ("Play Lift", "release"), ("Tap", "tap"), ("Deep", "deep"), ("Detent", "detent")]:
+            b = Gtk.Button(label=label)
+            b.add_css_class("pill")
+            b.connect("clicked", lambda _b, k=kind: self._play_test(k))
+            btn_row.append(b)
+        meter_box.append(btn_row)
+
+        meter_card = Gtk.ListBox()
+        meter_card.add_css_class("boxed-list")
+        meter_row = Gtk.ListBoxRow(activatable=False, selectable=False, child=meter_box)
+        meter_card.append(meter_row)
+        g_live.add(meter_card)
+
+        # Control Mode &amp; Presets
+        g_mode = Adw.PreferencesGroup(title="Actuator Control Mode &amp; macOS Presets")
+        page.add(g_mode)
+
+        self.mode_row = Adw.ComboRow(
+            title="Haptic Engine",
+            subtitle="Host mode adds force thresholds, MTForceFilter, motion suppression, 0-lift, Deep Click, and Detents",
+            model=Gtk.StringList.new(["Host Force Touch (0x21=1)", "Hardware Firmware (0x22/0x23)"]),
         )
+        self.mode_row.connect("notify::selected", self._on_mode_changed)
+        g_mode.add(self.mode_row)
 
-        # Quick presets row
-        preset_row = Adw.ActionRow(title="Presets")
-        preset_box = Gtk.Box(spacing=6, valign=Gtk.Align.CENTER)
-        for label, press, release in PRESETS:
-            btn = Gtk.Button(label=label, css_classes=["preset-pill"])
-            btn.connect("clicked", lambda _b, p=press, r=release: self._apply_preset(p, r))
-            preset_box.append(btn)
-        preset_row.add_suffix(preset_box)
-        group.add(preset_row)
+        preset_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        preset_box.set_margin_top(8)
+        preset_box.set_margin_bottom(8)
+        preset_box.set_margin_start(12)
+        preset_box.set_margin_end(12)
+        p_lbl = Gtk.Label(label="Actuator_10 Presets (press/lift strength, tones, and force thresholds)")
+        p_lbl.add_css_class("caption")
+        p_lbl.add_css_class("dim-label")
+        p_lbl.set_halign(Gtk.Align.START)
+        preset_box.append(p_lbl)
+        pbox = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6, homogeneous=True)
+        for idx, p in enumerate(ACTUATOR_PRESETS):
+            short = p[0].split(" (")[0].replace("macOS ", "")
+            b = Gtk.Button(label=short)
+            b.add_css_class("pill")
+            b.connect("clicked", self._on_preset_clicked, idx)
+            pbox.append(b)
+        preset_box.append(pbox)
+        pcard = Gtk.ListBox()
+        pcard.add_css_class("boxed-list")
+        pcard.append(Gtk.ListBoxRow(activatable=False, selectable=False, child=preset_box))
+        g_mode.add(pcard)
 
-        # Press strength slider + spin
-        self._press_adj = Gtk.Adjustment(value=6, lower=1, upper=100, step_increment=1, page_increment=5)
-        press_row = self._make_scale_row(
-            "Press Strength",
-            "Vibration intensity when pushing down (1-100; Apple default 35)",
-            self._press_adj,
-            digits=0,
-            on_change=self._on_press_changed,
+        # Waveforms
+        g_wf = Adw.PreferencesGroup(title="Actuator_10 Waveform Shaping")
+        page.add(g_wf)
+
+        self.press_str_row, self.press_str_scale, self.press_str_lbl = self._make_scale_row(
+            "Press Strength", "Base Gaussian amplitude (Actuator_10 Light=30, Med=35, Very Low=6)",
+            1, 80, 1, self._on_wf_changed,
         )
-        group.add(press_row)
+        g_wf.add(self.press_str_row)
 
-        # Release strength slider + spin
-        self._release_adj = Gtk.Adjustment(value=3, lower=1, upper=100, step_increment=1, page_increment=5)
-        release_row = self._make_scale_row(
-            "Release Strength",
-            "Vibration intensity when releasing (1-100; Apple default 19)",
-            self._release_adj,
-            digits=0,
-            on_change=self._on_release_changed,
+        self.rel_en_row = Adw.SwitchRow(title="Release (Lift) Feedback", subtitle="In Host mode, off plays 0-strength completely silent lift")
+        self.rel_en_row.connect("notify::active", self._on_wf_changed)
+        g_wf.add(self.rel_en_row)
+
+        self.lock_ratio_row = Adw.SwitchRow(title="Lock Lift to macOS Ratio (0.54×)", subtitle="Matches Actuator_10 ID 1 / ID 2 balance (19 / 35)")
+        self.lock_ratio_row.connect("notify::active", self._on_wf_changed)
+        g_wf.add(self.lock_ratio_row)
+
+        self.rel_str_row, self.rel_str_scale, self.rel_str_lbl = self._make_scale_row(
+            "Release Strength", "Gaussian amplitude on finger lift (ID 1)",
+            0, 80, 1, self._on_wf_changed,
         )
-        group.add(release_row)
+        g_wf.add(self.rel_str_row)
 
-        # Link press/release ratio switch
-        link_row = Adw.SwitchRow(
-            title="Keep ~50% Release Ratio",
-            subtitle="Automatically scales release click proportionally to press click",
+        self.press_soft_row, self.press_soft_scale, self.press_soft_lbl = self._make_scale_row(
+            "Press Softness (Envelope)", "Gaussian width/attack shaping (firmware default 168 / 0xa8)",
+            32, 250, 2, self._on_wf_changed,
         )
-        link_row.set_active(True)
-        self._link_switch = link_row
-        group.add(link_row)
+        g_wf.add(self.press_soft_row)
 
-        # Auto-persist across reboots switch + explicit save button
-        persist_row = Adw.ActionRow(
-            title="Save Across Reboots",
-            subtitle="Writes /etc/udev/rules.d/99-apple-trackpad-haptics.rules automatically",
+        self.rel_soft_row, self.rel_soft_scale, self.rel_soft_lbl = self._make_scale_row(
+            "Release Softness", "Lift envelope shaping (firmware default 144 / 0x90)",
+            32, 250, 2, self._on_wf_changed,
         )
-        self._auto_persist = Gtk.Switch(active=True, valign=Gtk.Align.CENTER)
-        self._save_btn = Gtk.Button(label="Save Now", valign=Gtk.Align.CENTER)
-        self._save_btn.connect("clicked", lambda _b: self._schedule_haptic_apply(persist=True, delay_ms=0))
-        persist_box = Gtk.Box(spacing=8, valign=Gtk.Align.CENTER)
-        persist_box.append(self._save_btn)
-        persist_box.append(self._auto_persist)
-        persist_row.add_suffix(persist_box)
-        group.add(persist_row)
+        g_wf.add(self.rel_soft_row)
 
-        # Interactive click test pad
-        pad_container = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, margin_top=8)
-        self._pad_btn = Gtk.Button(css_classes=["click-pad"])
-        self._pad_label = Gtk.Label(
-            label="Click here to feel current strength",
-            margin_top=14,
-            margin_bottom=14,
+        self.tone_row = Adw.ComboRow(
+            title="Tone Harmonics (325 / 520 / 770 Hz)",
+            subtitle="Off mirrors macOS ToneMultipliers.Light = 0 (eliminates metallic buzz)",
+            model=Gtk.StringList.new(["Off (macOS Light — Crisp)", "Subtle (20%)", "Medium (40% — Default)", "Firm (60%)", "Custom"]),
         )
-        self._pad_btn.set_child(self._pad_label)
-        gesture = Gtk.GestureClick()
-        gesture.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
-        gesture.connect("pressed", self._on_pad_pressed)
-        gesture.connect("released", self._on_pad_released)
-        self._pad_btn.add_controller(gesture)
-        pad_container.append(self._pad_btn)
-        group.add(pad_container)
+        self.tone_row.connect("notify::selected", self._on_tone_preset_changed)
+        g_wf.add(self.tone_row)
 
-        if read_live_click_strength() is None:
-            group.set_sensitive(False)
-            group.set_description("hid-apple-mtp-haptic click_strength sysfs node not found.")
+        self.tone_exp = Adw.ExpanderRow(title="Custom Tone Partials", subtitle="Fine-tune Actuator_10 3-tone amplitudes &amp; frequencies")
+        self.tone_amp_scales = []
+        self.tone_freq_scales = []
+        for idx, tb in enumerate(TONE_BASE):
+            r_a, sc_a, lbl_a = self._make_scale_row(f"{tb['name']} Amp", "0 = muted, max = 30", 0, 30, 1, self._on_custom_tone_changed)
+            r_f, sc_f, lbl_f = self._make_scale_row(f"Tone {idx+1} Period Tick", "24 kHz period ticks (lower = higher pitch)", 10, 240, 1, self._on_custom_tone_changed)
+            self.tone_amp_scales.append((sc_a, lbl_a))
+            self.tone_freq_scales.append((sc_f, lbl_f))
+            self.tone_exp.add_row(r_a)
+            self.tone_exp.add_row(r_f)
+        g_wf.add(self.tone_exp)
 
-        return group
-
-    def _build_gnome_group(self) -> Adw.PreferencesGroup:
-        group = Adw.PreferencesGroup(
-            title="Pointer and Scroll (Instant Live)",
-            description="Applied immediately via GNOME Mutter touchpad settings.",
+        # Force Thresholds &amp; Suppression (Host Mode)
+        self.g_force = Adw.PreferencesGroup(
+            title="Force Thresholds &amp; Filtering (Host Mode)",
+            description="Ported MTForceFilter, MTForceThresholding hysteresis &amp; motion click protection",
         )
+        page.add(self.g_force)
 
-        self._speed_adj = Gtk.Adjustment(value=0.1, lower=-1.0, upper=1.0, step_increment=0.05, page_increment=0.2)
-        group.add(
-            self._make_scale_row(
-                "Pointer Speed",
-                "Cursor acceleration multiplier (-1.0 to +1.0)",
-                self._speed_adj,
-                digits=2,
-                on_change=lambda v: self._set_gsetting("speed", GLib.Variant("d", round(v, 2))),
-            )
+        self.press_thr_row, self.press_thr_scale, self.press_thr_lbl = self._make_scale_row(
+            "Press Threshold", "Force units needed to engage click (Light≈102, Med=120, Firm=156)",
+            35, 360, 5, self._on_force_changed,
         )
+        self.g_force.add(self.press_thr_row)
 
-        self._scroll_adj = Gtk.Adjustment(value=1.05, lower=0.1, upper=3.0, step_increment=0.05, page_increment=0.25)
-        group.add(
-            self._make_scale_row(
-                "Scroll Speed",
-                "Live Mutter scroll delta multiplier (0.10 to 3.00)",
-                self._scroll_adj,
-                digits=2,
-                on_change=lambda v: self._set_gsetting("scroll-speed", GLib.Variant("d", round(v, 2))),
-            )
+        self.rel_thr_row, self.rel_thr_scale, self.rel_thr_lbl = self._make_scale_row(
+            "Release Threshold", "Hysteresis floor to unclick (prevents bounce)",
+            20, 320, 5, self._on_force_changed,
         )
+        self.g_force.add(self.rel_thr_row)
 
-        self._accel_row = self._make_combo_row(
-            "Acceleration Profile",
-            [("adaptive", "Adaptive (maccurves)"), ("flat", "Flat (1:1)")],
-            on_select=lambda k: self._set_gsetting("accel-profile", GLib.Variant("s", k)),
+        self.alpha_row, self.alpha_scale, self.alpha_lbl = self._make_scale_row(
+            "Force Smoothing (MTForceFilter)", "Lower = smoother anti-spike EMA; 1.00 = raw sensor",
+            0.25, 1.00, 0.05, self._on_force_changed, digits=2,
         )
-        group.add(self._accel_row)
+        self.g_force.add(self.alpha_row)
 
-        self._click_method_row = self._make_combo_row(
-            "Click Method",
-            [("fingers", "Two-Finger Right Click"), ("areas", "Bottom Corner Areas")],
-            on_select=lambda k: self._set_gsetting("click-method", GLib.Variant("s", k)),
+        self.cooldown_row, self.cooldown_scale, self.cooldown_lbl = self._make_scale_row(
+            "Refractory Cooldown (ms)", "Dead-time after release before next press can fire",
+            0, 120, 5, self._on_force_changed,
         )
-        group.add(self._click_method_row)
+        self.g_force.add(self.cooldown_row)
 
-        self._switches: dict[str, Adw.SwitchRow] = {}
-        switch_defs = [
-            ("natural-scroll", "Natural Scrolling", "Scroll content follows finger direction"),
-            ("tap-to-click", "Tap to Click", "Single tap triggers left click"),
-            ("tap-and-drag", "Tap and Drag", "Double tap and hold to drag"),
-            ("two-finger-scrolling-enabled", "Two-Finger Scrolling", "Scroll vertically and horizontally with two fingers"),
-            ("disable-while-typing", "Disable While Typing", "Ignore accidental palms when typing"),
-        ]
-        for key, title, subtitle in switch_defs:
-            sw = Adw.SwitchRow(title=title, subtitle=subtitle)
-            sw.connect(
-                "notify::active",
-                lambda w, _ps, k=key: self._set_gsetting(k, GLib.Variant("b", w.get_active())),
-            )
-            self._switches[key] = sw
-            group.add(sw)
+        self.motion_row = Adw.SwitchRow(title="Motion &amp; Scroll Click Suppression", subtitle="Elevates press threshold while gliding/scrolling")
+        self.motion_row.connect("notify::active", self._on_force_changed)
+        self.g_force.add(self.motion_row)
 
-        return group
-
-    def _build_maccurves_group(self) -> Adw.PreferencesGroup:
-        patched = is_maccurves_active()
-        status_text = (
-            "libinput.so.10: maccurves active. Env edits apply after next login."
-            if patched
-            else "libinput.so.10: stock libinput detected (run modules/04-touchpad/install.sh)."
+        self.motion_scale_row, self.motion_scale, self.motion_lbl = self._make_scale_row(
+            "Suppression Strength", "Multiplier on glide &amp; multi-finger threshold boost",
+            0.0, 2.0, 0.1, self._on_force_changed, digits=1,
         )
-        group = Adw.PreferencesGroup(title="maccurves Curve Config (Next Login)", description=status_text)
+        self.g_force.add(self.motion_scale_row)
 
-        scale_val, palm_stock = read_env_conf()
-        self._mc_scale_adj = Gtk.Adjustment(value=scale_val, lower=0.05, upper=1.00, step_increment=0.01, page_increment=0.05)
-        group.add(
-            self._make_scale_row(
-                "maccurves Scroll Scale",
-                "LIBINPUT_TOUCHPAD_SCROLL_SCALE in ~/.config/environment.d/99-maccurves.conf",
-                self._mc_scale_adj,
-                digits=2,
-                on_change=lambda _v: self._save_maccurves_env(),
-            )
+        self.palm_force_row = Adw.SwitchRow(title="Exclude Palms From Clicks", subtitle="Ignore resting palm / large contacts in click force sum")
+        self.palm_force_row.connect("notify::active", self._on_force_changed)
+        self.g_force.add(self.palm_force_row)
+
+        # Stage 2 Deep Click &amp; Detents
+        g_stages = Adw.PreferencesGroup(title="Multi-Stage Force Click &amp; Detents (Host Mode)")
+        page.add(g_stages)
+
+        self.deep_exp = Adw.ExpanderRow(title="Stage 2 Deep Force Click (ActuationID 6)", subtitle="Optional deep press above primary click")
+        self.deep_en_row = Adw.SwitchRow(title="Enable Deep Force Click", subtitle="macOS setting: com.apple.trackpad.forceClick")
+        self.deep_en_row.connect("notify::active", self._on_force_changed)
+        self.deep_exp.add_row(self.deep_en_row)
+        self.deep_thr_row, self.deep_thr_scale, self.deep_thr_lbl = self._make_scale_row(
+            "Deep Threshold", "Force units for Stage 2 engagement", 200, 1000, 10, self._on_force_changed
         )
-
-        self._mc_palm_row = Adw.SwitchRow(
-            title="Stock Palm Rejection",
-            subtitle="ON = LIBINPUT_TOUCHPAD_PALM=stock · OFF = maccurves macOS rules",
+        self.deep_exp.add_row(self.deep_thr_row)
+        self.deep_str_row, self.deep_str_scale, self.deep_str_lbl = self._make_scale_row(
+            "Deep Click Strength", "ActuationID 6 amplitude", 1, 80, 1, self._on_force_changed
         )
-        self._mc_palm_row.set_active(palm_stock)
-        self._mc_palm_row.connect("notify::active", lambda *_: self._save_maccurves_env())
-        group.add(self._mc_palm_row)
-        return group
+        self.deep_exp.add_row(self.deep_str_row)
+        self.deep_key_row = Adw.SwitchRow(title="Emit KEY_FORCE_CLICK (358)", subtitle="Disable for haptic feedback only")
+        self.deep_key_row.connect("notify::active", self._on_force_changed)
+        self.deep_exp.add_row(self.deep_key_row)
+        g_stages.add(self.deep_exp)
 
-    def _make_scale_row(
-        self, title: str, subtitle: str, adj: Gtk.Adjustment, digits: int, on_change
-    ) -> Adw.ActionRow:
+        self.detent_exp = Adw.ExpanderRow(title="Hold Detents (ActuateDetents / ID 15)", subtitle="Subtle 100 Hz sine ticks while increasing force")
+        self.detent_en_row = Adw.SwitchRow(title="Enable Force Detents")
+        self.detent_en_row.connect("notify::active", self._on_force_changed)
+        self.detent_exp.add_row(self.detent_en_row)
+        self.detent_step_row, self.detent_step_scale, self.detent_step_lbl = self._make_scale_row(
+            "Detent Step (Force)", "Force increment per tick", 60, 360, 10, self._on_force_changed
+        )
+        self.detent_exp.add_row(self.detent_step_row)
+        self.detent_str_row, self.detent_str_scale, self.detent_str_lbl = self._make_scale_row(
+            "Detent Amplitude", "ID 15 sine strength", 2, 40, 1, self._on_force_changed
+        )
+        self.detent_exp.add_row(self.detent_str_row)
+        g_stages.add(self.detent_exp)
+
+    # ------------------------------------------------------------------ Tab 2: Scroll & Pointer
+    def _build_scroll_tab(self) -> None:
+        page = Adw.PreferencesPage()
+        self.stack.add_titled_with_icon(page, "motion", "Scroll & Pointer", "preferences-desktop-peripherals-symbolic")
+
+        g_live = Adw.PreferencesGroup(title="Pointer &amp; Gestures (Live via GNOME)", description="Applies instantaneously in GNOME")
+        page.add(g_live)
+
+        self.ptr_speed_row, self.ptr_speed_scale, self.ptr_speed_lbl = self._make_scale_row(
+            "Pointer Speed", "0.00 = macOS Default (0.6875) under maccurves",
+            -1.0, 1.0, 0.05, self._on_gsettings_changed, digits=2,
+        )
+        g_live.add(self.ptr_speed_row)
+
+        self.gnome_scroll_row, self.gnome_scroll_scale, self.gnome_scroll_lbl = self._make_scale_row(
+            "GNOME Scroll Speed", "Live multiplier layered over libinput",
+            0.2, 2.5, 0.05, self._on_gsettings_changed, digits=2,
+        )
+        g_live.add(self.gnome_scroll_row)
+
+        self.nat_scroll_row = Adw.SwitchRow(title="Natural Scrolling")
+        self.nat_scroll_row.connect("notify::active", self._on_gsettings_changed)
+        g_live.add(self.nat_scroll_row)
+
+        self.tap_row = Adw.SwitchRow(title="Tap to Click")
+        self.tap_row.connect("notify::active", self._on_gsettings_changed)
+        g_live.add(self.tap_row)
+
+        self.tap_drag_row = Adw.SwitchRow(title="Tap and Drag")
+        self.tap_drag_row.connect("notify::active", self._on_gsettings_changed)
+        g_live.add(self.tap_drag_row)
+
+        self.dwt_row = Adw.SwitchRow(title="Disable While Typing (Stock DWT)")
+        self.dwt_row.connect("notify::active", self._on_gsettings_changed)
+        g_live.add(self.dwt_row)
+
+        self.click_method_row = Adw.ComboRow(
+            title="Secondary Click Method",
+            model=Gtk.StringList.new(["Two-Finger Click (clickfinger)", "Corner Areas (areas)"]),
+        )
+        self.click_method_row.connect("notify::selected", self._on_gsettings_changed)
+        g_live.add(self.click_method_row)
+
+        # maccurves + ProductID 834 group
+        g_env = Adw.PreferencesGroup(
+            title="macOS Acceleration &amp; ProductID 834 Scroll Curve",
+            description="Stored in ~/.config/environment.d/99-maccurves.conf (applied at login)",
+        )
+        page.add(g_env)
+
+        self.scroll_curve_row = Adw.ComboRow(
+            title="Scroll Acceleration Profile",
+            subtitle="Product 834 uses Apple's M1 Pro HIDScrollAccelerationTable + 120 Hz momentum",
+            model=Gtk.StringList.new(["Apple M1 Pro (ProductID 834)", "maccurves Linear (MBA 135–228)", "Stock libinput (No Momentum)"]),
+        )
+        self.scroll_curve_row.connect("notify::selected", self._on_env_changed)
+        g_env.add(self.scroll_curve_row)
+
+        self.scroll_slider_row, self.scroll_slider_scale, self.scroll_slider_lbl = self._make_scale_row(
+            "Product 834 Scroll Acceleration Index", "macOS default HIDScrollAcceleration = 0.3125",
+            0.0, 1.0, 0.0625, self._on_env_changed, digits=4,
+        )
+        g_env.add(self.scroll_slider_row)
+
+        self.scroll_scale_row, self.scroll_scale_scale, self.scroll_scale_lbl = self._make_scale_row(
+            "Global Scroll Scale", "0.082 Chromium-tuned · 0.25 Balanced · 0.50 Brisk",
+            0.05, 1.00, 0.01, self._on_env_changed, digits=3,
+        )
+        g_env.add(self.scroll_scale_row)
+
+        self.ptr_curve_row = Adw.ComboRow(
+            title="Pointer Acceleration Table",
+            model=Gtk.StringList.new(["Apple USB* Curve (Product 834)", "Stock libinput Adaptive"]),
+        )
+        self.ptr_curve_row.connect("notify::selected", self._on_env_changed)
+        g_env.add(self.ptr_curve_row)
+
+        self.mac_palm_row = Adw.ComboRow(
+            title="maccurves Pressure Palm Rules",
+            subtitle="On = filters light grazes using ABS_MT_PRESSURE &amp; touch size",
+            model=Gtk.StringList.new(["Stock GNOME DWT Only", "macOS Pressure + Size Palm Rejection"]),
+        )
+        self.mac_palm_row.connect("notify::selected", self._on_env_changed)
+        g_env.add(self.mac_palm_row)
+
+        self.palm_firm_row, self.palm_firm_scale, self.palm_firm_lbl = self._make_scale_row(
+            "maccurves Firm Pressure Floor", "Touches below this pressure count as grazes (default 15)",
+            1, 45, 1, self._on_env_changed,
+        )
+        g_env.add(self.palm_firm_row)
+
+    # ------------------------------------------------------------------ Tab 3: Inspector & Backups
+    def _build_inspector_tab(self) -> None:
+        page = Adw.PreferencesPage()
+        self.stack.add_titled_with_icon(page, "inspect", "Hardware & Backup", "utilities-system-monitor-symbolic")
+
+        g_hw = Adw.PreferencesGroup(title="Live Hardware &amp; Driver State")
+        page.add(g_hw)
+
+        self.insp_rows: dict[str, Adw.ActionRow] = {}
+        for key, title in [
+            ("mode", "Actuator Mode (Report 0x21)"),
+            ("daemon", "Force Touch Daemon (aurora-force-touch.service)"),
+            ("click_str", "Kernel sysfs click_strength"),
+            ("fw22", "Firmware Press Waveform (Report 0x22)"),
+            ("fw23", "Firmware Release Waveform (Report 0x23)"),
+            ("libinput", "System libinput.so.10 Curve Build"),
+        ]:
+            row = Adw.ActionRow(title=title, subtitle="…")
+            g_hw.add(row)
+            self.insp_rows[key] = row
+
+        g_act = Adw.PreferencesGroup(title="Actions &amp; Backup Restore")
+        page.add(g_act)
+
+        r_ref = Adw.ActionRow(title="Refresh Hardware Readback", subtitle="Re-reads live HID reports and systemd service state")
+        b_ref = Gtk.Button(label="Refresh", valign=Gtk.Align.CENTER)
+        b_ref.connect("clicked", lambda _b: (self._load_state_from_helper(), self._sync_ui_from_state()))
+        r_ref.add_suffix(b_ref)
+        g_act.add(r_ref)
+
+        r_bak = Adw.ActionRow(
+            title="Restore Pre-Port Backup (2026-12-23)",
+            subtitle=f"Restores 15,43 firmware click + backed up dconf and 99-maccurves.conf from {BACKUP_DIR}",
+        )
+        b_bak = Gtk.Button(label="Restore Backup", valign=Gtk.Align.CENTER)
+        b_bak.add_css_class("destructive-action")
+        b_bak.connect("clicked", self._on_restore_backup)
+        r_bak.add_suffix(b_bak)
+        g_act.add(r_bak)
+
+    # ------------------------------------------------------------------ Helpers & Sync
+    def _make_scale_row(self, title: str, subtitle: str, lo: float, hi: float, step: float, cb, digits: int = 0):
         row = Adw.ActionRow(title=title, subtitle=subtitle)
-        box = Gtk.Box(spacing=8, valign=Gtk.Align.CENTER)
-        scale = Gtk.Scale(
-            orientation=Gtk.Orientation.HORIZONTAL,
-            adjustment=adj,
-            digits=digits,
-            draw_value=False,
-            hexpand=False,
-        )
-        scale.set_size_request(150, -1)
-        spin = Gtk.SpinButton(adjustment=adj, digits=digits, numeric=True, valign=Gtk.Align.CENTER)
+        box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8, valign=Gtk.Align.CENTER)
+        lbl = Gtk.Label(width_chars=6, xalign=1.0)
+        lbl.add_css_class("monospace")
+        scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, lo, hi, step)
+        scale.set_size_request(190, -1)
+        scale.set_draw_value(False)
+        scale.set_digits(digits)
+        scale.connect("value-changed", cb)
         box.append(scale)
-        box.append(spin)
+        box.append(lbl)
         row.add_suffix(box)
-        adj.connect("value-changed", lambda a: None if self._syncing else on_change(a.get_value()))
-        return row
+        return row, scale, lbl
 
-    def _make_combo_row(self, title: str, items: list[tuple[str, str]], on_select) -> Adw.ComboRow:
-        row = Adw.ComboRow(title=title)
-        model = Gtk.StringList.new([label for _k, label in items])
-        row.set_model(model)
-        row._keys = [k for k, _label in items]  # type: ignore[attr-defined]
-        row.connect(
-            "notify::selected",
-            lambda r, _p: None if self._syncing else on_select(r._keys[r.get_selected()]),
-        )
-        return row
-
-    def _refresh_haptics_ui(self) -> None:
-        live = read_live_click_strength()
-        if live is None:
-            self._status_label.set_label("Haptics unavailable")
-            return
-        p, r = live
+    def _sync_ui_from_state(self) -> None:
         self._syncing = True
         try:
-            if p == 0 and r == 0:
-                self._press_adj.set_value(APPLE_DEFAULT_PRESS)
-                self._release_adj.set_value(APPLE_DEFAULT_RELEASE)
-                self._status_label.set_label("Live: Default (35,19)")
-                self._pad_label.set_label("Apple Default (35, 19) — Click here to test")
+            c = self.cfg
+            is_host = c.get("mode", "host") == "host"
+            self.mode_row.set_selected(0 if is_host else 1)
+
+            ps = int(c.get("press_strength", 6))
+            rs = int(c.get("release_strength", 3))
+            self.press_str_scale.set_value(ps)
+            self.press_str_lbl.set_label(str(ps))
+            self.rel_en_row.set_active(bool(c.get("release_enabled", True)))
+            self.rel_str_scale.set_value(rs)
+            self.rel_str_lbl.set_label(str(rs))
+            self.press_soft_scale.set_value(int(c.get("press_softness", 168)))
+            self.press_soft_lbl.set_label(str(int(c.get("press_softness", 168))))
+            self.rel_soft_scale.set_value(int(c.get("release_softness", 144)))
+            self.rel_soft_lbl.set_label(str(int(c.get("release_softness", 144))))
+
+            tp = c.get("tone_preset", "off")
+            tp_map = {"off": 0, "subtle": 1, "medium": 2, "firm": 3, "custom": 4}
+            self.tone_row.set_selected(tp_map.get(tp, 0))
+            tones = c.get("tones", [{}, {}, {}])
+            for idx in range(3):
+                sc_a, lbl_a = self.tone_amp_scales[idx]
+                sc_f, lbl_f = self.tone_freq_scales[idx]
+                amp = int(tones[idx].get("amp", 0))
+                freq = int(tones[idx].get("freq", TONE_BASE[idx]["freq"]))
+                sc_a.set_value(amp); lbl_a.set_label(str(amp))
+                sc_f.set_value(freq); lbl_f.set_label(str(freq))
+
+            pt = int(c.get("press_threshold", 105))
+            rt = int(c.get("release_threshold", 64))
+            alpha = float(c.get("filter_alpha", 0.75))
+            cd = int(c.get("cooldown_ms", 25))
+            ms = float(c.get("motion_boost_scale", 1.0))
+            self.press_thr_scale.set_value(pt); self.press_thr_lbl.set_label(str(pt))
+            self.rel_thr_scale.set_value(rt); self.rel_thr_lbl.set_label(str(rt))
+            self.alpha_scale.set_value(alpha); self.alpha_lbl.set_label(f"{alpha:.2f}")
+            self.cooldown_scale.set_value(cd); self.cooldown_lbl.set_label(str(cd))
+            self.motion_row.set_active(bool(c.get("motion_suppression", True)))
+            self.motion_scale.set_value(ms); self.motion_lbl.set_label(f"{ms:.1f}×")
+            self.palm_force_row.set_active(bool(c.get("palm_filter", True)))
+
+            self.deep_en_row.set_active(bool(c.get("deep_enabled", False)))
+            dt = int(c.get("deep_threshold", 480))
+            ds = int(c.get("deep_strength", 12))
+            self.deep_thr_scale.set_value(dt); self.deep_thr_lbl.set_label(str(dt))
+            self.deep_str_scale.set_value(ds); self.deep_str_lbl.set_label(str(ds))
+            self.deep_key_row.set_active(bool(c.get("deep_emit_key", True)))
+
+            self.detent_en_row.set_active(bool(c.get("detents_enabled", False)))
+            dstep = int(c.get("detent_step", 120))
+            dstr = int(c.get("detent_strength", 14))
+            self.detent_step_scale.set_value(dstep); self.detent_step_lbl.set_label(str(dstep))
+            self.detent_str_scale.set_value(dstr); self.detent_str_lbl.set_label(str(dstr))
+
+            self.meter.press_thr = pt
+            self.meter.rel_thr = rt
+            self.meter.deep_thr = dt
+            self.meter.deep_enabled = bool(c.get("deep_enabled", False))
+            self.g_force.set_sensitive(is_host)
+            self.deep_exp.set_sensitive(is_host)
+            self.detent_exp.set_sensitive(is_host)
+
+            # GSettings
+            sp = self.gs.get_double("speed")
+            ss = self.gs.get_double("scroll-speed")
+            self.ptr_speed_scale.set_value(sp); self.ptr_speed_lbl.set_label(f"{sp:.2f}")
+            self.gnome_scroll_scale.set_value(ss); self.gnome_scroll_lbl.set_label(f"{ss:.2f}")
+            self.nat_scroll_row.set_active(self.gs.get_boolean("natural-scroll"))
+            self.tap_row.set_active(self.gs.get_boolean("tap-to-click"))
+            self.tap_drag_row.set_active(self.gs.get_boolean("tap-and-drag"))
+            self.dwt_row.set_active(self.gs.get_boolean("disable-while-typing"))
+            self.click_method_row.set_selected(0 if self.gs.get_string("click-method") == "fingers" else 1)
+
+            # maccurves env
+            if self.env_vals.get("LIBINPUT_TOUCHPAD_SCROLL") == "stock":
+                self.scroll_curve_row.set_selected(2)
+            elif self.env_vals.get("LIBINPUT_TOUCHPAD_SCROLL_CURVE", "product834") == "product834":
+                self.scroll_curve_row.set_selected(0)
             else:
-                self._press_adj.set_value(p)
-                self._release_adj.set_value(r)
-                self._status_label.set_label(f"Live: {p},{r}")
-                self._pad_label.set_label(f"Press {p} · Release {r} — Click here to test")
+                self.scroll_curve_row.set_selected(1)
+            sl = float(self.env_vals.get("LIBINPUT_TOUCHPAD_SCROLL_SLIDER", "0.3125"))
+            sc = float(self.env_vals.get("LIBINPUT_TOUCHPAD_SCROLL_SCALE", "0.25"))
+            pf = int(self.env_vals.get("LIBINPUT_PALM_FIRM", "15"))
+            self.scroll_slider_scale.set_value(sl); self.scroll_slider_lbl.set_label(f"{sl:.4f}")
+            self.scroll_scale_scale.set_value(sc); self.scroll_scale_lbl.set_label(f"{sc:.3f}")
+            self.ptr_curve_row.set_selected(1 if self.env_vals.get("LIBINPUT_TOUCHPAD_ACCEL") == "adaptive" else 0)
+            self.mac_palm_row.set_selected(0 if self.env_vals.get("LIBINPUT_TOUCHPAD_PALM") == "stock" else 1)
+            self.palm_firm_scale.set_value(pf); self.palm_firm_lbl.set_label(str(pf))
+
+            self._refresh_inspector_labels()
         finally:
             self._syncing = False
 
-    def _apply_preset(self, press: int, release: int) -> None:
-        if press == 0 and release == 0:
-            self._syncing = True
-            try:
-                self._press_adj.set_value(APPLE_DEFAULT_PRESS)
-                self._release_adj.set_value(APPLE_DEFAULT_RELEASE)
-            finally:
-                self._syncing = False
-            self._queue_helper("persist" if self._auto_persist.get_active() else "set", 0, 0)
-            return
+    def _refresh_inspector_labels(self) -> None:
+        lv = self.live
+        mb = lv.get("mode_byte")
+        self.insp_rows["mode"].set_subtitle("0x01 (Host Force Touch)" if mb == 1 else ("0x00 (Firmware Click)" if mb == 0 else "Unknown"))
+        self.insp_rows["daemon"].set_subtitle("active (running)" if lv.get("daemon_active") else "inactive")
+        self.insp_rows["click_str"].set_subtitle(str(lv.get("click_strength", "?")))
+        f22 = lv.get("fw_press") or {}
+        tones_s = ", ".join(f"{t.get('amp',0)}" for t in f22.get("tones", []))
+        self.insp_rows["fw22"].set_subtitle(f"strength={f22.get('strength','?')} softness={f22.get('softness','?')} tone_amps=[{tones_s}]")
+        f23 = lv.get("fw_release") or {}
+        self.insp_rows["fw23"].set_subtitle(f"strength={f23.get('strength','?')} softness={f23.get('softness','?')}")
+        self.insp_rows["libinput"].set_subtitle(str(lv.get("libinput", "unknown")))
 
+    # ------------------------------------------------------------------ Callbacks
+    def _on_mode_changed(self, _row, _pspec) -> None:
+        if self._syncing:
+            return
+        is_host = self.mode_row.get_selected() == 0
+        self.cfg["mode"] = "host" if is_host else "firmware"
+        self.g_force.set_sensitive(is_host)
+        self.deep_exp.set_sensitive(is_host)
+        self.detent_exp.set_sensitive(is_host)
+        self._schedule_apply()
+
+    def _on_preset_clicked(self, _btn, idx: int) -> None:
+        _, ps, rs, psoft, rsoft, tpreset, pthr, rthr = ACTUATOR_PRESETS[idx]
         self._syncing = True
-        try:
-            self._press_adj.set_value(press)
-            self._release_adj.set_value(release)
-        finally:
-            self._syncing = False
-        self._schedule_haptic_apply(persist=self._auto_persist.get_active(), delay_ms=0)
+        self.cfg["press_strength"] = ps
+        self.cfg["release_strength"] = rs
+        self.cfg["release_enabled"] = True
+        self.cfg["press_softness"] = psoft
+        self.cfg["release_softness"] = rsoft
+        self.cfg["tone_preset"] = tpreset
+        amps = TONE_MULTIPLIERS[tpreset][1]
+        for i in range(3):
+            self.cfg["tones"][i]["amp"] = amps[i]
+        self.cfg["press_threshold"] = pthr
+        self.cfg["release_threshold"] = rthr
+        self._sync_ui_from_state()
+        self._syncing = False
+        self._schedule_apply()
 
-    def _on_press_changed(self, value: float) -> None:
-        p = int(round(value))
-        if self._link_switch.get_active():
+    def _on_wf_changed(self, *_args) -> None:
+        if self._syncing:
+            return
+        ps = int(round(self.press_str_scale.get_value()))
+        self.press_str_lbl.set_label(str(ps))
+        if self.lock_ratio_row.get_active():
+            rs = max(1, int(round(ps * (19.0 / 35.0))))
             self._syncing = True
-            try:
-                self._release_adj.set_value(max(1, round(p * 0.5)))
-            finally:
-                self._syncing = False
-        self._schedule_haptic_apply(persist=self._auto_persist.get_active(), delay_ms=110)
-
-    def _on_release_changed(self, _value: float) -> None:
-        self._schedule_haptic_apply(persist=self._auto_persist.get_active(), delay_ms=110)
-
-    def _schedule_haptic_apply(self, persist: bool, delay_ms: int) -> None:
-        if self._debounce_id:
-            GLib.source_remove(self._debounce_id)
-            self._debounce_id = 0
-        p = int(round(self._press_adj.get_value()))
-        r = int(round(self._release_adj.get_value()))
-        cmd = "persist" if persist else "set"
-        if delay_ms <= 0:
-            self._queue_helper(cmd, p, r)
-            return
-
-        def fire():
-            self._debounce_id = 0
-            self._queue_helper(cmd, p, r)
-            return GLib.SOURCE_REMOVE
-
-        self._debounce_id = GLib.timeout_add(delay_ms, fire)
-
-    def _queue_helper(self, cmd: str, press: int, release: int) -> None:
-        self._queued_op = (cmd, press, release)
-        if not self._in_flight:
-            self._pump_helper()
-
-    def _pump_helper(self) -> None:
-        if self._queued_op is None:
-            self._in_flight = False
-            return
-        self._in_flight = True
-        cmd, press, release = self._queued_op
-        self._queued_op = None
-        proc = Gio.Subprocess.new(
-            ["pkexec", HELPER_PATH, cmd, str(press), str(release)],
-            Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_PIPE,
-        )
-        proc.communicate_utf8_async(None, None, self._on_helper_done, (cmd, press, release))
-
-    def _on_helper_done(self, proc: Gio.Subprocess, res: Gio.AsyncResult, meta) -> None:
-        cmd, press, release = meta
-        try:
-            ok, stdout, stderr = proc.communicate_utf8_finish(res)
-            if ok and proc.get_exit_status() == 0:
-                val = stdout.strip() or f"{press},{release}"
-                label = "Default (35,19)" if val == "0,0" else val
-                self._status_label.set_label(f"Live: {label}")
-                self._pad_label.set_label(
-                    f"Press {press} · Release {release} — Click here to test"
-                    if val != "0,0"
-                    else "Apple Default (35, 19) — Click here to test"
-                )
-                if cmd == "persist" and self._queued_op is None:
-                    self._toast_overlay.add_toast(Adw.Toast(title=f"Saved trackpad click {label}", timeout=2))
-            else:
-                msg = (stderr or "pkexec failed").strip().splitlines()[-1]
-                self._toast_overlay.add_toast(Adw.Toast(title=f"Error: {msg}", timeout=4))
-        except GLib.Error as exc:
-            self._toast_overlay.add_toast(Adw.Toast(title=f"Error: {exc.message}", timeout=4))
-        finally:
-            self._pump_helper()
-
-    def _on_pad_pressed(self, *_args) -> None:
-        self._click_count += 1
-        self._pad_btn.add_css_class("pressed")
-        p = int(round(self._press_adj.get_value()))
-        r = int(round(self._release_adj.get_value()))
-        self._pad_label.set_label(f"Pressed #{self._click_count} · Strength {p},{r}")
-
-    def _on_pad_released(self, *_args) -> None:
-        self._pad_btn.remove_css_class("pressed")
-
-    def _set_gsetting(self, key: str, variant: GLib.Variant) -> None:
-        self._settings.set_value(key, variant)
-
-    def _sync_gnome_from_settings(self) -> None:
-        self._syncing = True
-        try:
-            self._speed_adj.set_value(self._settings.get_double("speed"))
-            self._scroll_adj.set_value(self._settings.get_double("scroll-speed"))
-            accel = self._settings.get_string("accel-profile")
-            if accel in self._accel_row._keys:  # type: ignore[attr-defined]
-                self._accel_row.set_selected(self._accel_row._keys.index(accel))  # type: ignore[attr-defined]
-            cm = self._settings.get_string("click-method")
-            if cm in self._click_method_row._keys:  # type: ignore[attr-defined]
-                self._click_method_row.set_selected(self._click_method_row._keys.index(cm))  # type: ignore[attr-defined]
-            for key, sw in self._switches.items():
-                sw.set_active(self._settings.get_boolean(key))
-        finally:
+            self.rel_str_scale.set_value(rs)
             self._syncing = False
+        else:
+            rs = int(round(self.rel_str_scale.get_value()))
+        self.rel_str_lbl.set_label(str(rs))
+        psoft = int(round(self.press_soft_scale.get_value()))
+        rsoft = int(round(self.rel_soft_scale.get_value()))
+        self.press_soft_lbl.set_label(str(psoft))
+        self.rel_soft_lbl.set_label(str(rsoft))
+        self.cfg["press_strength"] = ps
+        self.cfg["release_strength"] = rs
+        self.cfg["release_enabled"] = self.rel_en_row.get_active()
+        self.cfg["press_softness"] = psoft
+        self.cfg["release_softness"] = rsoft
+        self._schedule_apply()
 
-    def _save_maccurves_env(self) -> None:
-        write_env_conf(self._mc_scale_adj.get_value(), self._mc_palm_row.get_active())
-        self._toast_overlay.add_toast(
-            Adw.Toast(title="Updated 99-maccurves.conf (applies next login)", timeout=2)
+    def _on_tone_preset_changed(self, *_args) -> None:
+        if self._syncing:
+            return
+        names = ["off", "subtle", "medium", "firm", "custom"]
+        sel = names[self.tone_row.get_selected()]
+        self.cfg["tone_preset"] = sel
+        if sel in TONE_MULTIPLIERS:
+            amps = TONE_MULTIPLIERS[sel][1]
+            self._syncing = True
+            for i in range(3):
+                self.cfg["tones"][i]["amp"] = amps[i]
+                self.tone_amp_scales[i][0].set_value(amps[i])
+                self.tone_amp_scales[i][1].set_label(str(amps[i]))
+            self._syncing = False
+        self._schedule_apply()
+
+    def _on_custom_tone_changed(self, *_args) -> None:
+        if self._syncing:
+            return
+        self._syncing = True
+        self.tone_row.set_selected(4)
+        self.cfg["tone_preset"] = "custom"
+        for i in range(3):
+            a = int(round(self.tone_amp_scales[i][0].get_value()))
+            f = int(round(self.tone_freq_scales[i][0].get_value()))
+            self.tone_amp_scales[i][1].set_label(str(a))
+            self.tone_freq_scales[i][1].set_label(str(f))
+            self.cfg["tones"][i]["amp"] = a
+            self.cfg["tones"][i]["freq"] = f
+        self._syncing = False
+        self._schedule_apply()
+
+    def _on_force_changed(self, *_args) -> None:
+        if self._syncing:
+            return
+        pt = int(round(self.press_thr_scale.get_value()))
+        rt = min(pt - 10, int(round(self.rel_thr_scale.get_value())))
+        alpha = round(self.alpha_scale.get_value(), 2)
+        cd = int(round(self.cooldown_scale.get_value()))
+        ms = round(self.motion_scale.get_value(), 1)
+        dt = max(pt + 60, int(round(self.deep_thr_scale.get_value())))
+        ds = int(round(self.deep_str_scale.get_value()))
+        dstep = int(round(self.detent_step_scale.get_value()))
+        dstr = int(round(self.detent_str_scale.get_value()))
+
+        self.press_thr_lbl.set_label(str(pt))
+        self.rel_thr_lbl.set_label(str(rt))
+        self.alpha_lbl.set_label(f"{alpha:.2f}")
+        self.cooldown_lbl.set_label(str(cd))
+        self.motion_lbl.set_label(f"{ms:.1f}×")
+        self.deep_thr_lbl.set_label(str(dt))
+        self.deep_str_lbl.set_label(str(ds))
+        self.detent_step_lbl.set_label(str(dstep))
+        self.detent_str_lbl.set_label(str(dstr))
+
+        self.cfg["press_threshold"] = pt
+        self.cfg["release_threshold"] = rt
+        self.cfg["filter_alpha"] = alpha
+        self.cfg["cooldown_ms"] = cd
+        self.cfg["motion_suppression"] = self.motion_row.get_active()
+        self.cfg["motion_boost_scale"] = ms
+        self.cfg["palm_filter"] = self.palm_force_row.get_active()
+        self.cfg["deep_enabled"] = self.deep_en_row.get_active()
+        self.cfg["deep_threshold"] = dt
+        self.cfg["deep_release_threshold"] = max(pt, round(dt * 0.7))
+        self.cfg["deep_strength"] = ds
+        self.cfg["deep_emit_key"] = self.deep_key_row.get_active()
+        self.cfg["detents_enabled"] = self.detent_en_row.get_active()
+        self.cfg["detent_step"] = dstep
+        self.cfg["detent_strength"] = dstr
+
+        self.meter.press_thr = pt
+        self.meter.rel_thr = rt
+        self.meter.deep_thr = dt
+        self.meter.deep_enabled = self.cfg["deep_enabled"]
+        self.meter.queue_draw()
+        self._schedule_apply()
+
+    def _on_gsettings_changed(self, *_args) -> None:
+        if self._syncing:
+            return
+        sp = round(self.ptr_speed_scale.get_value(), 2)
+        ss = round(self.gnome_scroll_scale.get_value(), 2)
+        self.ptr_speed_lbl.set_label(f"{sp:.2f}")
+        self.gnome_scroll_lbl.set_label(f"{ss:.2f}")
+        self.gs.set_double("speed", sp)
+        self.gs.set_double("scroll-speed", ss)
+        self.gs.set_boolean("natural-scroll", self.nat_scroll_row.get_active())
+        self.gs.set_boolean("tap-to-click", self.tap_row.get_active())
+        self.gs.set_boolean("tap-and-drag", self.tap_drag_row.get_active())
+        self.gs.set_boolean("disable-while-typing", self.dwt_row.get_active())
+        self.gs.set_string("click-method", "fingers" if self.click_method_row.get_selected() == 0 else "areas")
+
+    def _on_env_changed(self, *_args) -> None:
+        if self._syncing:
+            return
+        sel = self.scroll_curve_row.get_selected()
+        if sel == 2:
+            self.env_vals["LIBINPUT_TOUCHPAD_SCROLL"] = "stock"
+            self.env_vals["LIBINPUT_TOUCHPAD_SCROLL_CURVE"] = "mba"
+        elif sel == 0:
+            self.env_vals.pop("LIBINPUT_TOUCHPAD_SCROLL", None)
+            self.env_vals["LIBINPUT_TOUCHPAD_SCROLL_CURVE"] = "product834"
+        else:
+            self.env_vals.pop("LIBINPUT_TOUCHPAD_SCROLL", None)
+            self.env_vals["LIBINPUT_TOUCHPAD_SCROLL_CURVE"] = "mba"
+
+        sl = round(self.scroll_slider_scale.get_value(), 4)
+        sc = round(self.scroll_scale_scale.get_value(), 3)
+        pf = int(round(self.palm_firm_scale.get_value()))
+        self.scroll_slider_lbl.set_label(f"{sl:.4f}")
+        self.scroll_scale_lbl.set_label(f"{sc:.3f}")
+        self.palm_firm_lbl.set_label(str(pf))
+        self.env_vals["LIBINPUT_TOUCHPAD_SCROLL_SLIDER"] = f"{sl:.4f}"
+        self.env_vals["LIBINPUT_TOUCHPAD_SCROLL_SCALE"] = f"{sc:.3f}"
+        self.env_vals["LIBINPUT_PALM_FIRM"] = str(pf)
+
+        if self.ptr_curve_row.get_selected() == 1:
+            self.env_vals["LIBINPUT_TOUCHPAD_ACCEL"] = "adaptive"
+        else:
+            self.env_vals.pop("LIBINPUT_TOUCHPAD_ACCEL", None)
+
+        if self.mac_palm_row.get_selected() == 0:
+            self.env_vals["LIBINPUT_TOUCHPAD_PALM"] = "stock"
+        else:
+            self.env_vals["LIBINPUT_TOUCHPAD_PALM"] = "macos"
+
+        write_env_conf(self.env_vals)
+        self.banner.set_revealed(True)
+
+    def _on_restore_backup(self, _btn) -> None:
+        if not BACKUP_DIR.exists():
+            self.status_badge.set_label("Backup missing")
+            return
+        dconf = BACKUP_DIR / "dconf-touchpad.ini"
+        if dconf.exists():
+            subprocess.run(["dconf", "load", "/org/gnome/desktop/peripherals/touchpad/"], stdin=dconf.open("rb"), check=False)
+        env_bak = BACKUP_DIR / "99-maccurves.conf"
+        if env_bak.exists():
+            ENV_FILE.write_text(env_bak.read_text(encoding="utf-8"), encoding="utf-8")
+            self.env_vals = read_env_conf()
+        cs_bak = BACKUP_DIR / "click_strength.txt"
+        p, r = 15, 43
+        if cs_bak.exists():
+            m = re.match(r"(\d+),(\d+)", cs_bak.read_text(encoding="utf-8").strip())
+            if m:
+                p, r = int(m.group(1)), int(m.group(2))
+        self._syncing = True
+        self.cfg["mode"] = "firmware"
+        self.cfg["press_strength"] = p
+        self.cfg["release_strength"] = r
+        self.cfg["release_enabled"] = True
+        self.cfg["tone_preset"] = "medium"
+        amps = TONE_MULTIPLIERS["medium"][1]
+        for i in range(3):
+            self.cfg["tones"][i]["amp"] = amps[i]
+        self._sync_ui_from_state()
+        self._syncing = False
+        self._schedule_apply()
+        self.banner.set_revealed(True)
+
+    # ------------------------------------------------------------------ Live Socket Telemetry
+    def _start_telemetry_thread(self) -> None:
+        def reader():
+            while not self._telem_stop:
+                if not os.path.exists(TELEM_SOCK):
+                    GLib.idle_add(self._set_telem_idle)
+                    threading.Event().wait(1.0)
+                    continue
+                try:
+                    sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+                    sock.settimeout(1.0)
+                    sock.connect(TELEM_SOCK)
+                    f = sock.makefile("r", encoding="utf-8")
+                    while not self._telem_stop:
+                        line = f.readline()
+                        if not line:
+                            break
+                        try:
+                            d = json.loads(line)
+                            GLib.idle_add(self._apply_telem, d)
+                        except json.JSONDecodeError:
+                            pass
+                    sock.close()
+                except OSError:
+                    GLib.idle_add(self._set_telem_idle)
+                    threading.Event().wait(0.8)
+
+        threading.Thread(target=reader, daemon=True).start()
+
+    def _set_telem_idle(self) -> bool:
+        if not self._telem_stop and self.cfg.get("mode") != "host":
+            self.telem_label.set_label("Firmware mode active — switch to Host Force Touch Engine for real-time sensor stream.")
+        return False
+
+    def _apply_telem(self, d: dict) -> bool:
+        if self._telem_stop:
+            return False
+        self.meter.update_state(d)
+        state = "DEEP CLICK" if d.get("deep") else ("CLICKED" if d.get("btn") else "Idle")
+        self.telem_label.set_label(
+            f"State: {state}  |  Raw: {d.get('raw',0)}  Filt: {d.get('filt',0)}  "
+            f"Eff Thr: {d.get('thr',0)}  |  Fingers: {d.get('fingers',0)}  "
+            f"Speed: {d.get('speed',0)} mm/s  Major: {d.get('major',0)}  Palms ignored: {d.get('palm',0)}"
         )
+        return False
 
 
-class TrackpadApp(Adw.Application):
-    def __init__(self):
-        super().__init__(application_id=APP_ID)
-
-    def do_startup(self) -> None:
-        Adw.Application.do_startup(self)
-        Adw.StyleManager.get_default().set_color_scheme(Adw.ColorScheme.FORCE_DARK)
-        provider = Gtk.CssProvider()
-        provider.load_from_data(CSS)
-        display = Gdk.Display.get_default()
-        if display is not None:
-            Gtk.StyleContext.add_provider_for_display(
-                display, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
-            )
+class App(Adw.Application):
+    def __init__(self) -> None:
+        super().__init__(application_id="org.aurora.Trackpad")
 
     def do_activate(self) -> None:
-        win = self.get_active_window()
-        if win is None:
-            win = TrackpadWindow(self)
+        win = self.props.active_window or TrackpadWindow(self)
         win.present()
 
 
-def main() -> int:
-    app = TrackpadApp()
-    return app.run(sys.argv)
-
-
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(App().run())

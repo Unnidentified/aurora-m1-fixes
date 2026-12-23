@@ -1,0 +1,15 @@
+[Unit]
+Description=Aurora Force Touch Trackpad Haptic & Pressure Engine
+After=systemd-udevd.service
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/aurora-force-touchd
+ExecReload=/bin/kill -HUP $MAINPID
+ExecStopPost=/usr/local/bin/aurora-trackpad-helper ensure-firmware-mode
+Restart=on-failure
+RestartSec=1
+Nice=-10
+
+[Install]
+WantedBy=multi-user.target
