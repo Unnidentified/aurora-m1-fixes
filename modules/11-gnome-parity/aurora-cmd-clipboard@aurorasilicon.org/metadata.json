@@ -4,5 +4,5 @@
   "description": "Maps Super+C / Super+V to Ctrl+C / Ctrl+V (and Ctrl+Shift+C / Ctrl+Shift+V in terminals) on GNOME Wayland after Super release.",
   "shell-version": ["50", "51"],
   "settings-schema": "org.gnome.shell.extensions.aurora-cmd-clipboard",
-  "version": 2
+  "version": 3
 }
