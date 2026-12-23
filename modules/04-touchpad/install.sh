@@ -30,14 +30,17 @@ if [ -f "$BACKUP_DIR/04-touchpad/macos-scroll-scale.txt" ]; then
     /etc/libinput/macos-scroll-scale
 fi
 
-sudo install -m644 "$repo_dir/modules/04-touchpad/apple-trackpad-haptics.conf" \
-  /etc/modprobe.d/apple-trackpad-haptics.conf
+sudo rm -f /etc/modprobe.d/apple-trackpad-haptics.conf
 sudo install -m644 "$repo_dir/modules/04-touchpad/99-apple-trackpad-haptics.rules" \
   /etc/udev/rules.d/99-apple-trackpad-haptics.rules
 sudo udevadm control --reload-rules
-if [ -d /sys/module/hid_magicmouse/parameters ]; then
-  printf '%s' light | sudo tee /sys/module/hid_magicmouse/parameters/haptic_click_level >/dev/null
-  printf '%s' Y | sudo tee /sys/module/hid_magicmouse/parameters/haptic_press >/dev/null
+for node in /sys/bus/hid/drivers/hid-apple-mtp-haptic/*/click_strength; do
+  [ -w "$node" ] || [ -e "$node" ] || continue
+  printf '%s' "6,3" | sudo tee "$node" >/dev/null
+done
+if [ -f /sys/module/hid_magicmouse/parameters/haptic_press ]; then
+  printf '%s' N | sudo tee /sys/module/hid_magicmouse/parameters/haptic_press >/dev/null || true
+  printf '%s' medium | sudo tee /sys/module/hid_magicmouse/parameters/haptic_click_level >/dev/null || true
 fi
 
 mkdir -p "$HOME/.config/environment.d"
