@@ -9,6 +9,7 @@
 #include <linux/uinput.h>
 #include <math.h>
 #include <poll.h>
+#include <pthread.h>
 #include <signal.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -23,8 +24,9 @@
 #include <unistd.h>
 
 #define MAX_SLOTS 16
-#define MAX_FRAME_EVENTS 128
-#define MAX_CLIENTS 4
+#define MAX_FRAME_EVENTS 256
+#define MAX_CLIENTS 16
+#define HAPTIC_QUEUE_CAP 16
 #define CONFIG_PATH "/etc/aurora-trackpad/force-touch.conf"
 #define RUN_DIR "/run/aurora-trackpad"
 #define SOCK_PATH "/run/aurora-trackpad/live.sock"
@@ -45,6 +47,11 @@ static uint64_t now_ns(void) {
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return (uint64_t)ts.tv_sec * 1000000000ULL + (uint64_t)ts.tv_nsec;
+}
+
+static void write_best_effort(int fd, const void *buf, size_t len) {
+    ssize_t r = write(fd, buf, len);
+    (void)r;
 }
 
 struct force_config {
@@ -84,10 +91,17 @@ struct force_config {
     double deep_tone_mul;
 };
 
+static int clamp_int(int v, int lo, int hi) {
+    return v < lo ? lo : (v > hi ? hi : v);
+}
+static double clamp_dbl(double v, double lo, double hi) {
+    return v < lo ? lo : (v > hi ? hi : v);
+}
+
 static void config_defaults(struct force_config *c) {
     memset(c, 0, sizeof(*c));
-    c->press_threshold = 105.0;
-    c->release_threshold = 64.0;
+    c->press_threshold = 85.0;
+    c->release_threshold = 50.0;
     c->filter_alpha = 0.75;
     c->cooldown_ms = 25;
     c->collective_num = 3;
@@ -119,13 +133,6 @@ static void config_defaults(struct force_config *c) {
     c->tone_type[1] = 1; c->tone_amp[1] = 0; c->tone_delay[1] = 0x60; c->tone_dur[1] = 0x17; c->tone_freq[1] = 0x2d;
     c->tone_type[2] = 3; c->tone_amp[2] = 0; c->tone_delay[2] = 0x18; c->tone_dur[2] = 0x32; c->tone_freq[2] = 0x1e;
     c->deep_tone_mul = 0.0;
-}
-
-static int clamp_int(int v, int lo, int hi) {
-    return v < lo ? lo : (v > hi ? hi : v);
-}
-static double clamp_dbl(double v, double lo, double hi) {
-    return v < lo ? lo : (v > hi ? hi : v);
 }
 
 static void config_load(struct force_config *c, const char *path) {
@@ -265,8 +272,9 @@ static int find_actuator_hidraw(char *dev_out, size_t dev_sz) {
         }
         fclose(f);
         if (ok_name && ok_id) {
-            snprintf(dev_out, dev_sz, "/dev/%s", de->d_name);
-            int fd = open(dev_out, O_RDWR | O_NONBLOCK);
+            snprintf(dev_out, dev_sz, "/dev/%.255s", de->d_name);
+            /* Blocking FD dedicated to the async haptic worker thread */
+            int fd = open(dev_out, O_RDWR);
             if (fd >= 0) {
                 closedir(d);
                 return fd;
@@ -282,31 +290,96 @@ static int set_actuator_host_mode(int hfd, bool host_mode) {
     return ioctl(hfd, HIDIOCSFEATURE(sizeof(buf)), buf);
 }
 
-static void write_best_effort(int fd, const void *buf, size_t len) {
-    ssize_t r = write(fd, buf, len);
-    (void)r;
+/* Async haptic worker queue so SPI HID writes never stall input frame forwarding */
+struct haptic_msg {
+    unsigned char bytes[20];
+    size_t len;
+};
+
+struct haptic_queue {
+    pthread_mutex_t mu;
+    pthread_cond_t cv;
+    struct haptic_msg items[HAPTIC_QUEUE_CAP];
+    int head;
+    int tail;
+    int count;
+    int hid_fd;
+    bool stop;
+    bool reassert;
+};
+
+static struct haptic_queue g_hq = {
+    .mu = PTHREAD_MUTEX_INITIALIZER,
+    .cv = PTHREAD_COND_INITIALIZER,
+    .hid_fd = -1,
+};
+
+static void enqueue_haptic(const unsigned char *bytes, size_t len) {
+    if (len == 0 || len > sizeof(g_hq.items[0].bytes)) return;
+    pthread_mutex_lock(&g_hq.mu);
+    if (g_hq.count == HAPTIC_QUEUE_CAP) {
+        g_hq.head = (g_hq.head + 1) % HAPTIC_QUEUE_CAP;
+        g_hq.count--;
+    }
+    struct haptic_msg *m = &g_hq.items[g_hq.tail];
+    memcpy(m->bytes, bytes, len);
+    m->len = len;
+    g_hq.tail = (g_hq.tail + 1) % HAPTIC_QUEUE_CAP;
+    g_hq.count++;
+    pthread_cond_signal(&g_hq.cv);
+    pthread_mutex_unlock(&g_hq.mu);
 }
 
-static void play_press(int hfd, const struct force_config *c) {
-    if (hfd < 0 || c->press_strength <= 0) return;
+static void *haptic_worker(void *arg) {
+    (void)arg;
+    for (;;) {
+        pthread_mutex_lock(&g_hq.mu);
+        while (!g_hq.stop && g_hq.count == 0 && !g_hq.reassert)
+            pthread_cond_wait(&g_hq.cv, &g_hq.mu);
+
+        if (g_hq.stop && g_hq.count == 0) {
+            pthread_mutex_unlock(&g_hq.mu);
+            break;
+        }
+        bool do_reassert = g_hq.reassert;
+        g_hq.reassert = false;
+
+        struct haptic_msg m = { .len = 0 };
+        if (g_hq.count > 0) {
+            m = g_hq.items[g_hq.head];
+            g_hq.head = (g_hq.head + 1) % HAPTIC_QUEUE_CAP;
+            g_hq.count--;
+        }
+        int hfd = g_hq.hid_fd;
+        pthread_mutex_unlock(&g_hq.mu);
+
+        if (do_reassert && hfd >= 0)
+            (void)set_actuator_host_mode(hfd, true);
+        if (m.len > 0 && hfd >= 0)
+            write_best_effort(hfd, m.bytes, m.len);
+    }
+    return NULL;
+}
+
+static void play_press(const struct force_config *c) {
+    if (c->press_strength <= 0) return;
     unsigned char msg[19] = {
         0x53, 0x01, (unsigned char)c->press_strength, (unsigned char)c->press_softness,
         (unsigned char)c->tone_type[0], (unsigned char)c->tone_amp[0], (unsigned char)c->tone_delay[0], (unsigned char)c->tone_dur[0], (unsigned char)c->tone_freq[0],
         (unsigned char)c->tone_type[1], (unsigned char)c->tone_amp[1], (unsigned char)c->tone_delay[1], (unsigned char)c->tone_dur[1], (unsigned char)c->tone_freq[1],
         (unsigned char)c->tone_type[2], (unsigned char)c->tone_amp[2], (unsigned char)c->tone_delay[2], (unsigned char)c->tone_dur[2], (unsigned char)c->tone_freq[2],
     };
-    write_best_effort(hfd, msg, sizeof(msg));
+    enqueue_haptic(msg, sizeof(msg));
 }
 
-static void play_release(int hfd, const struct force_config *c) {
-    if (hfd < 0) return;
+static void play_release(const struct force_config *c) {
     int s = c->release_enabled ? c->release_strength : 0;
     unsigned char msg[4] = { 0x53, 0x01, (unsigned char)s, (unsigned char)c->release_softness };
-    write_best_effort(hfd, msg, sizeof(msg));
+    enqueue_haptic(msg, sizeof(msg));
 }
 
-static void play_deep(int hfd, const struct force_config *c) {
-    if (hfd < 0 || c->deep_strength <= 0) return;
+static void play_deep(const struct force_config *c) {
+    if (c->deep_strength <= 0) return;
     unsigned char t0 = (unsigned char)clamp_int((int)lrint(8.0 * c->deep_tone_mul), 0, 64);
     unsigned char t1 = (unsigned char)clamp_int((int)lrint(3.0 * c->deep_tone_mul), 0, 64);
     unsigned char msg[14] = {
@@ -314,16 +387,16 @@ static void play_deep(int hfd, const struct force_config *c) {
         0x01, t0, 0x18, 0x18, 0x4f,
         0x02, t1, 0x60, 0x0c, 0x25,
     };
-    write_best_effort(hfd, msg, sizeof(msg));
+    enqueue_haptic(msg, sizeof(msg));
 }
 
-static void play_detent(int hfd, const struct force_config *c) {
-    if (hfd < 0 || c->detent_strength <= 0) return;
+static void play_detent(const struct force_config *c) {
+    if (c->detent_strength <= 0) return;
     unsigned char msg[9] = {
         0x53, 0x01, 0x00, 0x90,
         0x01, (unsigned char)c->detent_strength, 0x00, 0x73, 0xf0,
     };
-    write_best_effort(hfd, msg, sizeof(msg));
+    enqueue_haptic(msg, sizeof(msg));
 }
 
 static int create_virtual_touchpad(int src_fd, int *res_x_out, int *res_y_out) {
@@ -331,9 +404,6 @@ static int create_virtual_touchpad(int src_fd, int *res_x_out, int *res_y_out) {
     if (ufd < 0) return -1;
 
     (void)ioctl(ufd, UI_SET_PHYS, "spi2.0/aurora-ft");
-
-    unsigned long evbits[4] = {0};
-    if (ioctl(src_fd, EVIOCGBIT(0, sizeof(evbits)), evbits) < 0) { close(ufd); return -1; }
 
     unsigned long keybits[(KEY_MAX / 8 / sizeof(long)) + 2] = {0};
     if (ioctl(src_fd, EVIOCGBIT(EV_KEY, sizeof(keybits)), keybits) >= 0) {
@@ -371,6 +441,8 @@ static int create_virtual_touchpad(int src_fd, int *res_x_out, int *res_y_out) {
             memset(&aset, 0, sizeof(aset));
             aset.code = (uint16_t)c;
             if (ioctl(src_fd, EVIOCGABS(c), &aset.absinfo) < 0) continue;
+            /* Always initialize virtual axis value cleanly at 0 (especially ABS_MT_SLOT) */
+            aset.absinfo.value = 0;
             if (c == ABS_MT_POSITION_X && res_x_out) *res_x_out = aset.absinfo.resolution > 0 ? aset.absinfo.resolution : 99;
             if (c == ABS_MT_POSITION_Y && res_y_out) *res_y_out = aset.absinfo.resolution > 0 ? aset.absinfo.resolution : 98;
             ioctl(ufd, UI_ABS_SETUP, &aset);
@@ -434,7 +506,6 @@ struct force_engine {
     uint64_t last_release_ns;
     int last_detent_idx;
 
-    /* Motion tracker (accidental click prevention) */
     uint64_t last_frame_ns;
     uint64_t single_decay_start_ns;
     double single_peak_boost;
@@ -498,6 +569,42 @@ static void resync_slots_from_kernel(int evfd, struct slot_state slots[MAX_SLOTS
     }
 }
 
+static void append_ev(struct input_event *buf, int *idx, int cap,
+                      uint16_t type, uint16_t code, int32_t value) {
+    if (*idx >= cap) return;
+    memset(&buf[*idx], 0, sizeof(buf[*idx]));
+    buf[*idx].type = type;
+    buf[*idx].code = code;
+    buf[*idx].value = value;
+    (*idx)++;
+}
+
+static void sync_active_slots_to_uinput(int ufd, struct slot_state slots[MAX_SLOTS], int *ui_slot) {
+    struct input_event init_ev[MAX_SLOTS * 8 + 8];
+    int n = 0;
+    int cnt = 0;
+    for (int s = 0; s < MAX_SLOTS; s++) {
+        if (slots[s].tracking_id < 0) continue;
+        append_ev(init_ev, &n, (int)(sizeof(init_ev) / sizeof(init_ev[0])), EV_ABS, ABS_MT_SLOT, s);
+        append_ev(init_ev, &n, (int)(sizeof(init_ev) / sizeof(init_ev[0])), EV_ABS, ABS_MT_TRACKING_ID, slots[s].tracking_id);
+        append_ev(init_ev, &n, (int)(sizeof(init_ev) / sizeof(init_ev[0])), EV_ABS, ABS_MT_TOOL_TYPE, slots[s].tool_type);
+        append_ev(init_ev, &n, (int)(sizeof(init_ev) / sizeof(init_ev[0])), EV_ABS, ABS_MT_POSITION_X, slots[s].x);
+        append_ev(init_ev, &n, (int)(sizeof(init_ev) / sizeof(init_ev[0])), EV_ABS, ABS_MT_POSITION_Y, slots[s].y);
+        append_ev(init_ev, &n, (int)(sizeof(init_ev) / sizeof(init_ev[0])), EV_ABS, ABS_MT_PRESSURE, slots[s].pressure);
+        append_ev(init_ev, &n, (int)(sizeof(init_ev) / sizeof(init_ev[0])), EV_ABS, ABS_MT_TOUCH_MAJOR, slots[s].major);
+        append_ev(init_ev, &n, (int)(sizeof(init_ev) / sizeof(init_ev[0])), EV_ABS, ABS_MT_TOUCH_MINOR, slots[s].minor);
+        *ui_slot = s;
+        cnt++;
+    }
+    if (cnt > 0) {
+        append_ev(init_ev, &n, (int)(sizeof(init_ev) / sizeof(init_ev[0])), EV_KEY, BTN_TOUCH, 1);
+        append_ev(init_ev, &n, (int)(sizeof(init_ev) / sizeof(init_ev[0])), EV_KEY, BTN_TOOL_FINGER, cnt == 1 ? 1 : 0);
+        if (cnt == 2) append_ev(init_ev, &n, (int)(sizeof(init_ev) / sizeof(init_ev[0])), EV_KEY, BTN_TOOL_DOUBLETAP, 1);
+        append_ev(init_ev, &n, (int)(sizeof(init_ev) / sizeof(init_ev[0])), EV_SYN, SYN_REPORT, 0);
+        write_best_effort(ufd, init_ev, (size_t)n * sizeof(struct input_event));
+    }
+}
+
 static void emit_ev(int ufd, uint16_t type, uint16_t code, int32_t value) {
     struct input_event ev;
     memset(&ev, 0, sizeof(ev));
@@ -517,12 +624,16 @@ static int setup_telemetry_socket(void) {
     memset(&addr, 0, sizeof(addr));
     addr.sun_family = AF_UNIX;
     snprintf(addr.sun_path, sizeof(addr.sun_path), "%s", SOCK_PATH);
-    if (bind(sfd, (struct sockaddr *)&addr, sizeof(addr)) < 0 || listen(sfd, 4) < 0) {
+    if (bind(sfd, (struct sockaddr *)&addr, sizeof(addr)) < 0 || listen(sfd, 16) < 0) {
         close(sfd);
         return -1;
     }
     chmod(SOCK_PATH, 0666);
     return sfd;
+}
+
+static bool is_mt_slot_attr(uint16_t code) {
+    return code >= ABS_MT_TOUCH_MAJOR && code <= ABS_MT_TOOL_Y;
 }
 
 int main(int argc, char **argv) {
@@ -558,7 +669,6 @@ int main(int argc, char **argv) {
     }
     int deep_fd = create_virtual_deep_device();
 
-    /* Give udev a moment before grabbing physical trackpad so session never stalls */
     usleep(180000);
 
     if (ioctl(ev_fd, EVIOCGRAB, 1) < 0) {
@@ -576,15 +686,28 @@ int main(int argc, char **argv) {
         return 1;
     }
 
+    g_hq.hid_fd = hid_fd;
+    pthread_t htid;
+    if (pthread_create(&htid, NULL, haptic_worker, NULL) != 0) {
+        (void)set_actuator_host_mode(hid_fd, false);
+        ioctl(ev_fd, EVIOCGRAB, 0);
+        if (deep_fd >= 0) close(deep_fd);
+        close(ui_fd); close(hid_fd); close(ev_fd);
+        return 1;
+    }
+
     int srv_fd = setup_telemetry_socket();
     int clients[MAX_CLIENTS];
     for (int i = 0; i < MAX_CLIENTS; i++) clients[i] = -1;
+    int next_recycle = 0;
 
     struct slot_state slots[MAX_SLOTS];
     memset(slots, 0, sizeof(slots));
     for (int i = 0; i < MAX_SLOTS; i++) slots[i].tracking_id = -1;
     int cur_slot = 0;
+    int ui_cur_slot = 0;
     resync_slots_from_kernel(ev_fd, slots, &cur_slot);
+    sync_active_slots_to_uinput(ui_fd, slots, &ui_cur_slot);
 
     struct force_engine fe;
     memset(&fe, 0, sizeof(fe));
@@ -592,6 +715,7 @@ int main(int argc, char **argv) {
     struct input_event frame[MAX_FRAME_EVENTS];
     int nframe = 0;
     uint64_t last_telem_ns = 0;
+    uint64_t last_syn_out_ns = 0;
 
     fprintf(stderr, "aurora-force-touchd: active on %s -> uinput, actuator %s (res %dx%d)\n",
             ev_path, hid_path, res_x, res_y);
@@ -603,7 +727,10 @@ int main(int argc, char **argv) {
         }
         if (g_reassert_mode) {
             g_reassert_mode = 0;
-            (void)set_actuator_host_mode(hid_fd, true);
+            pthread_mutex_lock(&g_hq.mu);
+            g_hq.reassert = true;
+            pthread_cond_signal(&g_hq.cv);
+            pthread_mutex_unlock(&g_hq.mu);
         }
 
         struct pollfd pfds[2] = {
@@ -624,7 +751,19 @@ int main(int argc, char **argv) {
                 for (int i = 0; i < MAX_CLIENTS; i++) {
                     if (clients[i] < 0) { clients[i] = cfd; placed = true; break; }
                 }
-                if (!placed) close(cfd);
+                if (!placed) {
+                    close(clients[next_recycle]);
+                    clients[next_recycle] = cfd;
+                    next_recycle = (next_recycle + 1) % MAX_CLIENTS;
+                }
+                /* Immediate initial snapshot */
+                char init_j[256];
+                int ilen = snprintf(init_j, sizeof(init_j),
+                    "{\"raw\":0,\"filt\":%d,\"thr\":%d,\"rel\":%d,\"deep_thr\":%d,\"fingers\":%d,\"major\":0,\"speed\":0,\"btn\":%d,\"deep\":%d,\"palm\":0}\n",
+                    (int)lrint(fe.filt_max), (int)lrint(cfg.press_threshold),
+                    (int)lrint(cfg.release_threshold), (int)lrint(cfg.deep_threshold),
+                    fe.prev_active_count, fe.button_down ? 1 : 0, fe.deep_down ? 1 : 0);
+                (void)send(cfd, init_j, (size_t)ilen, MSG_DONTWAIT | MSG_NOSIGNAL);
             }
         }
 
@@ -642,40 +781,57 @@ int main(int argc, char **argv) {
             if (ev->type == EV_SYN && ev->code == SYN_DROPPED) {
                 nframe = 0;
                 resync_slots_from_kernel(ev_fd, slots, &cur_slot);
+                sync_active_slots_to_uinput(ui_fd, slots, &ui_cur_slot);
                 continue;
             }
             if (ev->type == EV_ABS) {
-                switch (ev->code) {
-                    case ABS_MT_SLOT:
-                        cur_slot = clamp_int(ev->value, 0, MAX_SLOTS - 1);
-                        break;
-                    case ABS_MT_TRACKING_ID:
-                        slots[cur_slot].tracking_id = ev->value;
-                        if (ev->value < 0) {
-                            slots[cur_slot].known = false;
-                            slots[cur_slot].pressure = 0;
-                        }
-                        break;
-                    case ABS_MT_POSITION_X: slots[cur_slot].x = ev->value; break;
-                    case ABS_MT_POSITION_Y: slots[cur_slot].y = ev->value; break;
-                    case ABS_MT_PRESSURE: slots[cur_slot].pressure = ev->value; break;
-                    case ABS_MT_TOUCH_MAJOR: slots[cur_slot].major = ev->value; break;
-                    case ABS_MT_TOUCH_MINOR: slots[cur_slot].minor = ev->value; break;
-                    case ABS_MT_TOOL_TYPE: slots[cur_slot].tool_type = ev->value; break;
+                if (ev->code == ABS_MT_SLOT) {
+                    cur_slot = clamp_int(ev->value, 0, MAX_SLOTS - 1);
+                    ui_cur_slot = cur_slot;
+                } else {
+                    if (is_mt_slot_attr(ev->code) && ui_cur_slot != cur_slot) {
+                        append_ev(frame, &nframe, MAX_FRAME_EVENTS - 4, EV_ABS, ABS_MT_SLOT, cur_slot);
+                        ui_cur_slot = cur_slot;
+                    }
+                    switch (ev->code) {
+                        case ABS_MT_TRACKING_ID:
+                            slots[cur_slot].tracking_id = ev->value;
+                            if (ev->value < 0) {
+                                slots[cur_slot].known = false;
+                                slots[cur_slot].pressure = 0;
+                            }
+                            break;
+                        case ABS_MT_POSITION_X: slots[cur_slot].x = ev->value; break;
+                        case ABS_MT_POSITION_Y: slots[cur_slot].y = ev->value; break;
+                        case ABS_MT_PRESSURE: slots[cur_slot].pressure = ev->value; break;
+                        case ABS_MT_TOUCH_MAJOR: slots[cur_slot].major = ev->value; break;
+                        case ABS_MT_TOUCH_MINOR: slots[cur_slot].minor = ev->value; break;
+                        case ABS_MT_TOOL_TYPE: slots[cur_slot].tool_type = ev->value; break;
+                    }
                 }
             }
 
             if (ev->type != EV_SYN) {
                 if (ev->type == EV_KEY && ev->code == BTN_LEFT)
                     continue; /* Host synthesizes BTN_LEFT cleanly */
-                if (nframe < MAX_FRAME_EVENTS)
-                    frame[nframe++] = *ev;
+                if (nframe < MAX_FRAME_EVENTS - 4) {
+                    frame[nframe] = *ev;
+                    frame[nframe].time.tv_sec = 0;
+                    frame[nframe].time.tv_usec = 0;
+                    nframe++;
+                }
                 continue;
             }
 
             if (ev->code != SYN_REPORT) continue;
 
             uint64_t t_ns = now_ns();
+            /* Prevent sub-2ms burst frames from tripping libinput tp_detect_jumps */
+            if (last_syn_out_ns > 0 && t_ns > last_syn_out_ns && (t_ns - last_syn_out_ns) < 2500000ULL) {
+                usleep((useconds_t)((2500000ULL - (t_ns - last_syn_out_ns)) / 1000ULL));
+                t_ns = now_ns();
+            }
+
             double dt_s = 0.0;
             bool valid_dt = fe.last_frame_ns > 0 && t_ns > fe.last_frame_ns &&
                             (t_ns - fe.last_frame_ns) <= 100000000ULL;
@@ -824,13 +980,13 @@ int main(int argc, char **argv) {
                         fe.collective = false;
                         fe.last_detent_idx = 0;
                         engine_reanchor(&fe, slots);
-                        play_press(hid_fd, &cfg);
+                        play_press(&cfg);
                     } else if (active >= 2 && fe.filt_top2 >= col_thr && top2 >= col_thr) {
                         fe.button_down = true;
                         fe.collective = true;
                         fe.last_detent_idx = 0;
                         engine_reanchor(&fe, slots);
-                        play_press(hid_fd, &cfg);
+                        play_press(&cfg);
                     }
                 }
             } else {
@@ -847,19 +1003,19 @@ int main(int argc, char **argv) {
                     fe.last_release_ns = t_ns;
                     fe.last_detent_idx = 0;
                     engine_reanchor(&fe, slots);
-                    play_release(hid_fd, &cfg);
+                    play_release(&cfg);
                 } else if (!fe.collective) {
                     if (cfg.deep_enabled) {
                         if (!fe.deep_down && fe.filt_max >= cfg.deep_threshold) {
                             fe.deep_down = true;
-                            play_deep(hid_fd, &cfg);
+                            play_deep(&cfg);
                             if (deep_fd >= 0 && cfg.deep_emit_key) {
                                 emit_ev(deep_fd, EV_KEY, KEY_FORCE_CLICK, 1);
                                 emit_ev(deep_fd, EV_SYN, SYN_REPORT, 0);
                             }
                         } else if (fe.deep_down && fe.filt_max <= cfg.deep_release_threshold) {
                             fe.deep_down = false;
-                            play_release(hid_fd, &cfg);
+                            play_release(&cfg);
                             if (deep_fd >= 0 && cfg.deep_emit_key) {
                                 emit_ev(deep_fd, EV_KEY, KEY_FORCE_CLICK, 0);
                                 emit_ev(deep_fd, EV_SYN, SYN_REPORT, 0);
@@ -870,7 +1026,7 @@ int main(int argc, char **argv) {
                         int idx = (int)((fe.filt_max - (eff_press_thr + 40.0)) / cfg.detent_step);
                         if (idx > fe.last_detent_idx) {
                             fe.last_detent_idx = idx;
-                            play_detent(hid_fd, &cfg);
+                            play_detent(&cfg);
                         } else if (idx + 1 < fe.last_detent_idx) {
                             fe.last_detent_idx = idx + 1;
                         }
@@ -878,11 +1034,12 @@ int main(int argc, char **argv) {
                 }
             }
 
+            if (fe.button_down != prev_btn)
+                append_ev(frame, &nframe, MAX_FRAME_EVENTS, EV_KEY, BTN_LEFT, fe.button_down ? 1 : 0);
+            append_ev(frame, &nframe, MAX_FRAME_EVENTS, EV_SYN, SYN_REPORT, 0);
             if (nframe > 0)
                 write_best_effort(ui_fd, frame, (size_t)nframe * sizeof(struct input_event));
-            if (fe.button_down != prev_btn)
-                emit_ev(ui_fd, EV_KEY, BTN_LEFT, fe.button_down ? 1 : 0);
-            emit_ev(ui_fd, EV_SYN, SYN_REPORT, 0);
+            last_syn_out_ns = t_ns;
             nframe = 0;
 
             if (srv_fd >= 0 && (t_ns - last_telem_ns >= 30000000ULL || fe.button_down != prev_btn)) {
@@ -910,7 +1067,12 @@ int main(int argc, char **argv) {
         }
     }
 
-    /* Clean shutdown: unconditionally restore firmware control */
+    pthread_mutex_lock(&g_hq.mu);
+    g_hq.stop = true;
+    pthread_cond_signal(&g_hq.cv);
+    pthread_mutex_unlock(&g_hq.mu);
+    pthread_join(htid, NULL);
+
     (void)set_actuator_host_mode(hid_fd, false);
     ioctl(ev_fd, EVIOCGRAB, 0);
     for (int k = 0; k < MAX_CLIENTS; k++) if (clients[k] >= 0) close(clients[k]);

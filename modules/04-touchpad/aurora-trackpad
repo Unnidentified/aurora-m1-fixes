@@ -4,9 +4,11 @@ import base64
 import json
 import os
 import re
+import select
 import socket
 import subprocess
 import threading
+import time
 from pathlib import Path
 
 import gi
@@ -36,12 +38,12 @@ TONE_MULTIPLIERS = {
 # Actuator_10 (ProductID 834) presets:
 # (label, press_str, rel_str, press_soft, rel_soft, tone_preset, press_thr, rel_thr)
 ACTUATOR_PRESETS = [
-    ("Whisper (Ultra Low)", 3, 2, 168, 144, "off", 95, 58),
-    ("Very Low (Crisp)", 6, 3, 168, 144, "off", 105, 64),
-    ("Soft Low", 12, 6, 168, 144, "off", 105, 64),
-    ("macOS Light", 30, 16, 168, 144, "off", 102, 64),
-    ("macOS Medium", 35, 19, 168, 144, "medium", 120, 75),
-    ("macOS Firm", 44, 19, 168, 144, "firm", 156, 98),
+    ("Whisper (Ultra Low)", 3, 2, 168, 144, "off", 75, 45),
+    ("Very Low (Crisp)", 6, 3, 168, 144, "off", 85, 50),
+    ("Soft Low", 12, 6, 168, 144, "off", 85, 50),
+    ("macOS Light", 30, 16, 168, 144, "off", 95, 58),
+    ("macOS Medium", 35, 19, 168, 144, "medium", 110, 68),
+    ("macOS Firm", 44, 19, 168, 144, "firm", 140, 88),
 ]
 
 
@@ -166,9 +168,14 @@ class TrackpadWindow(Adw.ApplicationWindow):
         self.env_vals = read_env_conf()
         self.cfg: dict = {}
         self.live: dict = {}
-        self._syncing = False
+        self._sync_depth = 0
         self._apply_timer: int | None = None
+        self._apply_lock = threading.Lock()
+        self._apply_running = False
+        self._apply_dirty = False
         self._telem_stop = False
+        self._telem_pending = False
+        self._latest_telem: dict | None = None
 
         root = Adw.ToolbarView()
         self.set_content(root)
@@ -200,6 +207,10 @@ class TrackpadWindow(Adw.ApplicationWindow):
         self._start_telemetry_thread()
         self.connect("close-request", self._on_close)
 
+    @property
+    def _syncing(self) -> bool:
+        return self._sync_depth > 0
+
     def _on_close(self, _win) -> bool:
         self._telem_stop = True
         return False
@@ -226,26 +237,42 @@ class TrackpadWindow(Adw.ApplicationWindow):
             return
         if self._apply_timer:
             GLib.source_remove(self._apply_timer)
-        self._apply_timer = GLib.timeout_add(110, self._flush_apply)
+        self._apply_timer = GLib.timeout_add(280, self._flush_apply)
 
     def _flush_apply(self) -> bool:
         self._apply_timer = None
         if not self.cfg:
             return False
-        b64 = base64.b64encode(json.dumps(self.cfg).encode("utf-8")).decode("ascii")
+        with self._apply_lock:
+            self._apply_dirty = True
+            if self._apply_running:
+                return False
+            self._apply_running = True
         self.status_badge.set_label("Applying…")
-
-        def worker():
-            res = self._helper_run("apply-b64", b64)
-            GLib.idle_add(self._on_applied, res.returncode, res.stderr.strip())
-
-        threading.Thread(target=worker, daemon=True).start()
+        threading.Thread(target=self._apply_worker, daemon=True).start()
         return False
 
-    def _on_applied(self, rc: int, err: str) -> bool:
+    def _apply_worker(self) -> None:
+        while True:
+            with self._apply_lock:
+                if not self._apply_dirty:
+                    self._apply_running = False
+                    return
+                self._apply_dirty = False
+                snap = json.dumps(self.cfg)
+            b64 = base64.b64encode(snap.encode("utf-8")).decode("ascii")
+            res = self._helper_run("apply-b64", b64)
+            GLib.idle_add(self._on_applied, res.returncode, res.stdout.strip(), res.stderr.strip())
+
+    def _on_applied(self, rc: int, stdout: str, err: str) -> bool:
         if rc == 0:
+            if stdout:
+                try:
+                    data = json.loads(stdout)
+                    self.live = data.get("live", self.live)
+                except json.JSONDecodeError:
+                    pass
             self.status_badge.set_label("Saved live")
-            self._load_state_from_helper()
             self._refresh_inspector_labels()
         else:
             self.status_badge.set_label(f"Err: {err[:28] or rc}")
@@ -401,6 +428,11 @@ class TrackpadWindow(Adw.ApplicationWindow):
             self.tone_freq_scales.append((sc_f, lbl_f))
             self.tone_exp.add_row(r_a)
             self.tone_exp.add_row(r_f)
+        r_rst = Adw.ActionRow(title="Reset Tone Frequencies", subtitle="Restore Actuator_10 325 / 520 / 770 Hz timings")
+        b_rst = Gtk.Button(label="Reset", valign=Gtk.Align.CENTER)
+        b_rst.connect("clicked", self._on_reset_tones_clicked)
+        r_rst.add_suffix(b_rst)
+        self.tone_exp.add_row(r_rst)
         g_wf.add(self.tone_exp)
 
         # Force Thresholds &amp; Suppression (Host Mode)
@@ -631,7 +663,7 @@ class TrackpadWindow(Adw.ApplicationWindow):
         return row, scale, lbl
 
     def _sync_ui_from_state(self) -> None:
-        self._syncing = True
+        self._sync_depth += 1
         try:
             c = self.cfg
             is_host = c.get("mode", "host") == "host"
@@ -724,7 +756,7 @@ class TrackpadWindow(Adw.ApplicationWindow):
 
             self._refresh_inspector_labels()
         finally:
-            self._syncing = False
+            self._sync_depth -= 1
 
     def _refresh_inspector_labels(self) -> None:
         lv = self.live
@@ -752,20 +784,28 @@ class TrackpadWindow(Adw.ApplicationWindow):
 
     def _on_preset_clicked(self, _btn, idx: int) -> None:
         _, ps, rs, psoft, rsoft, tpreset, pthr, rthr = ACTUATOR_PRESETS[idx]
-        self._syncing = True
-        self.cfg["press_strength"] = ps
-        self.cfg["release_strength"] = rs
-        self.cfg["release_enabled"] = True
-        self.cfg["press_softness"] = psoft
-        self.cfg["release_softness"] = rsoft
-        self.cfg["tone_preset"] = tpreset
-        amps = TONE_MULTIPLIERS[tpreset][1]
-        for i in range(3):
-            self.cfg["tones"][i]["amp"] = amps[i]
-        self.cfg["press_threshold"] = pthr
-        self.cfg["release_threshold"] = rthr
-        self._sync_ui_from_state()
-        self._syncing = False
+        self._sync_depth += 1
+        try:
+            self.cfg["press_strength"] = ps
+            self.cfg["release_strength"] = rs
+            self.cfg["release_enabled"] = True
+            self.cfg["press_softness"] = psoft
+            self.cfg["release_softness"] = rsoft
+            self.cfg["tone_preset"] = tpreset
+            amps = TONE_MULTIPLIERS[tpreset][1]
+            for i in range(3):
+                self.cfg["tones"][i] = {
+                    "type": TONE_BASE[i]["type"],
+                    "amp": amps[i],
+                    "delay": TONE_BASE[i]["delay"],
+                    "dur": TONE_BASE[i]["dur"],
+                    "freq": TONE_BASE[i]["freq"],
+                }
+            self.cfg["press_threshold"] = pthr
+            self.cfg["release_threshold"] = rthr
+            self._sync_ui_from_state()
+        finally:
+            self._sync_depth -= 1
         self._schedule_apply()
 
     def _on_wf_changed(self, *_args) -> None:
@@ -775,9 +815,11 @@ class TrackpadWindow(Adw.ApplicationWindow):
         self.press_str_lbl.set_label(str(ps))
         if self.lock_ratio_row.get_active():
             rs = max(1, int(round(ps * (19.0 / 35.0))))
-            self._syncing = True
-            self.rel_str_scale.set_value(rs)
-            self._syncing = False
+            self._sync_depth += 1
+            try:
+                self.rel_str_scale.set_value(rs)
+            finally:
+                self._sync_depth -= 1
         else:
             rs = int(round(self.rel_str_scale.get_value()))
         self.rel_str_lbl.set_label(str(rs))
@@ -800,28 +842,54 @@ class TrackpadWindow(Adw.ApplicationWindow):
         self.cfg["tone_preset"] = sel
         if sel in TONE_MULTIPLIERS:
             amps = TONE_MULTIPLIERS[sel][1]
-            self._syncing = True
+            self._sync_depth += 1
+            try:
+                for i in range(3):
+                    self.cfg["tones"][i] = {
+                        "type": TONE_BASE[i]["type"],
+                        "amp": amps[i],
+                        "delay": TONE_BASE[i]["delay"],
+                        "dur": TONE_BASE[i]["dur"],
+                        "freq": TONE_BASE[i]["freq"],
+                    }
+                    self.tone_amp_scales[i][0].set_value(amps[i])
+                    self.tone_amp_scales[i][1].set_label(str(amps[i]))
+                    self.tone_freq_scales[i][0].set_value(TONE_BASE[i]["freq"])
+                    self.tone_freq_scales[i][1].set_label(str(TONE_BASE[i]["freq"]))
+            finally:
+                self._sync_depth -= 1
+        self._schedule_apply()
+
+    def _on_reset_tones_clicked(self, _btn) -> None:
+        self._sync_depth += 1
+        try:
             for i in range(3):
-                self.cfg["tones"][i]["amp"] = amps[i]
-                self.tone_amp_scales[i][0].set_value(amps[i])
-                self.tone_amp_scales[i][1].set_label(str(amps[i]))
-            self._syncing = False
+                self.cfg["tones"][i]["type"] = TONE_BASE[i]["type"]
+                self.cfg["tones"][i]["delay"] = TONE_BASE[i]["delay"]
+                self.cfg["tones"][i]["dur"] = TONE_BASE[i]["dur"]
+                self.cfg["tones"][i]["freq"] = TONE_BASE[i]["freq"]
+                self.tone_freq_scales[i][0].set_value(TONE_BASE[i]["freq"])
+                self.tone_freq_scales[i][1].set_label(str(TONE_BASE[i]["freq"]))
+        finally:
+            self._sync_depth -= 1
         self._schedule_apply()
 
     def _on_custom_tone_changed(self, *_args) -> None:
         if self._syncing:
             return
-        self._syncing = True
-        self.tone_row.set_selected(4)
-        self.cfg["tone_preset"] = "custom"
-        for i in range(3):
-            a = int(round(self.tone_amp_scales[i][0].get_value()))
-            f = int(round(self.tone_freq_scales[i][0].get_value()))
-            self.tone_amp_scales[i][1].set_label(str(a))
-            self.tone_freq_scales[i][1].set_label(str(f))
-            self.cfg["tones"][i]["amp"] = a
-            self.cfg["tones"][i]["freq"] = f
-        self._syncing = False
+        self._sync_depth += 1
+        try:
+            self.tone_row.set_selected(4)
+            self.cfg["tone_preset"] = "custom"
+            for i in range(3):
+                a = int(round(self.tone_amp_scales[i][0].get_value()))
+                f = int(round(self.tone_freq_scales[i][0].get_value()))
+                self.tone_amp_scales[i][1].set_label(str(a))
+                self.tone_freq_scales[i][1].set_label(str(f))
+                self.cfg["tones"][i]["amp"] = a
+                self.cfg["tones"][i]["freq"] = f
+        finally:
+            self._sync_depth -= 1
         self._schedule_apply()
 
     def _on_force_changed(self, *_args) -> None:
@@ -939,56 +1007,88 @@ class TrackpadWindow(Adw.ApplicationWindow):
             m = re.match(r"(\d+),(\d+)", cs_bak.read_text(encoding="utf-8").strip())
             if m:
                 p, r = int(m.group(1)), int(m.group(2))
-        self._syncing = True
-        self.cfg["mode"] = "firmware"
-        self.cfg["press_strength"] = p
-        self.cfg["release_strength"] = r
-        self.cfg["release_enabled"] = True
-        self.cfg["tone_preset"] = "medium"
-        amps = TONE_MULTIPLIERS["medium"][1]
-        for i in range(3):
-            self.cfg["tones"][i]["amp"] = amps[i]
-        self._sync_ui_from_state()
-        self._syncing = False
+        self._sync_depth += 1
+        try:
+            self.cfg["mode"] = "firmware"
+            self.cfg["press_strength"] = p
+            self.cfg["release_strength"] = r
+            self.cfg["release_enabled"] = True
+            self.cfg["tone_preset"] = "medium"
+            amps = TONE_MULTIPLIERS["medium"][1]
+            for i in range(3):
+                self.cfg["tones"][i] = {
+                    "type": TONE_BASE[i]["type"],
+                    "amp": amps[i],
+                    "delay": TONE_BASE[i]["delay"],
+                    "dur": TONE_BASE[i]["dur"],
+                    "freq": TONE_BASE[i]["freq"],
+                }
+            self._sync_ui_from_state()
+        finally:
+            self._sync_depth -= 1
         self._schedule_apply()
         self.banner.set_revealed(True)
 
     # ------------------------------------------------------------------ Live Socket Telemetry
     def _start_telemetry_thread(self) -> None:
         def reader():
+            buf = b""
             while not self._telem_stop:
                 if not os.path.exists(TELEM_SOCK):
                     GLib.idle_add(self._set_telem_idle)
-                    threading.Event().wait(1.0)
+                    time.sleep(0.8)
                     continue
+                sock = None
                 try:
                     sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-                    sock.settimeout(1.0)
                     sock.connect(TELEM_SOCK)
-                    f = sock.makefile("r", encoding="utf-8")
+                    sock.setblocking(False)
+                    buf = b""
                     while not self._telem_stop:
-                        line = f.readline()
-                        if not line:
+                        r, _, _ = select.select([sock], [], [], 0.4)
+                        if not r:
+                            continue
+                        chunk = sock.recv(4096)
+                        if not chunk:
                             break
-                        try:
-                            d = json.loads(line)
-                            GLib.idle_add(self._apply_telem, d)
-                        except json.JSONDecodeError:
-                            pass
-                    sock.close()
+                        buf += chunk
+                        if len(buf) > 16384:
+                            buf = buf[-4096:]
+                        lines = buf.split(b"\n")
+                        buf = lines[-1]
+                        for raw_line in lines[:-1]:
+                            if not raw_line:
+                                continue
+                            try:
+                                d = json.loads(raw_line.decode("utf-8"))
+                            except (UnicodeDecodeError, json.JSONDecodeError):
+                                continue
+                            self._latest_telem = d
+                            if not self._telem_pending:
+                                self._telem_pending = True
+                                GLib.idle_add(self._apply_telem)
                 except OSError:
-                    GLib.idle_add(self._set_telem_idle)
-                    threading.Event().wait(0.8)
+                    pass
+                finally:
+                    if sock is not None:
+                        try:
+                            sock.close()
+                        except OSError:
+                            pass
+                if not self._telem_stop:
+                    time.sleep(0.6)
 
         threading.Thread(target=reader, daemon=True).start()
 
     def _set_telem_idle(self) -> bool:
         if not self._telem_stop and self.cfg.get("mode") != "host":
-            self.telem_label.set_label("Firmware mode active — switch to Host Force Touch Engine for real-time sensor stream.")
+            self.telem_label.set_label("Firmware mode active — switch to Host Force Touch for real-time sensor stream.")
         return False
 
-    def _apply_telem(self, d: dict) -> bool:
-        if self._telem_stop:
+    def _apply_telem(self) -> bool:
+        self._telem_pending = False
+        d = self._latest_telem
+        if self._telem_stop or not d:
             return False
         self.meter.update_state(d)
         state = "DEEP CLICK" if d.get("deep") else ("CLICKED" if d.get("btn") else "Idle")

@@ -24,7 +24,7 @@ DEF_TONES = [
 ]
 
 DEFAULT_CONFIG = {
-    "mode": "host",
+    "mode": "firmware",
     "press_strength": 6,
     "release_strength": 3,
     "press_softness": 168,
@@ -32,8 +32,8 @@ DEFAULT_CONFIG = {
     "release_enabled": True,
     "tone_preset": "off",
     "tones": DEF_TONES,
-    "press_threshold": 105,
-    "release_threshold": 64,
+    "press_threshold": 85,
+    "release_threshold": 50,
     "filter_alpha": 0.75,
     "cooldown_ms": 25,
     "motion_suppression": True,
@@ -321,6 +321,7 @@ def cmd_get_all() -> int:
     mode_byte = None
     fw_press = None
     fw_release = None
+    daemon_up = service_active()
     hdev = find_actuator_hidraw()
     if hdev:
         fd = os.open(hdev, os.O_RDWR)
@@ -328,21 +329,23 @@ def cmd_get_all() -> int:
             r21 = hid_get_feature(fd, 0x21)
             if r21 and len(r21) >= 2:
                 mode_byte = r21[1]
-            r22 = hid_get_feature(fd, 0x22)
-            if r22 and len(r22) >= 4:
-                tones = []
-                for off in range(4, len(r22) - 4, 5):
-                    tones.append({
-                        "type": r22[off],
-                        "amp": r22[off + 1],
-                        "delay": r22[off + 2],
-                        "dur": r22[off + 3],
-                        "freq": r22[off + 4],
-                    })
-                fw_press = {"strength": r22[2], "softness": r22[3], "tones": tones}
-            r23 = hid_get_feature(fd, 0x23)
-            if r23 and len(r23) >= 4:
-                fw_release = {"strength": r23[2], "softness": r23[3]}
+            # Avoid SPI 0x22/0x23 feature reads when daemon holds host mode (0x21=1)
+            if mode_byte != 1 and not daemon_up:
+                r22 = hid_get_feature(fd, 0x22)
+                if r22 and len(r22) >= 4:
+                    tones = []
+                    for off in range(4, len(r22) - 4, 5):
+                        tones.append({
+                            "type": r22[off],
+                            "amp": r22[off + 1],
+                            "delay": r22[off + 2],
+                            "dur": r22[off + 3],
+                            "freq": r22[off + 4],
+                        })
+                    fw_press = {"strength": r22[2], "softness": r22[3], "tones": tones}
+                r23 = hid_get_feature(fd, 0x23)
+                if r23 and len(r23) >= 4:
+                    fw_release = {"strength": r23[2], "softness": r23[3]}
         finally:
             os.close(fd)
 
@@ -353,7 +356,7 @@ def cmd_get_all() -> int:
         "config": cfg,
         "live": {
             "mode_byte": mode_byte,
-            "daemon_active": service_active(),
+            "daemon_active": daemon_up,
             "click_strength": sys_cs,
             "fw_press": fw_press,
             "fw_release": fw_release,
@@ -382,7 +385,7 @@ def cmd_apply_cfg(cfg: dict) -> int:
             subprocess.run(["systemctl", "stop", SERVICE_NAME], check=False)
         subprocess.run(["systemctl", "disable", SERVICE_NAME], check=False)
         apply_firmware_waveforms(cfg)
-    return 0
+    return cmd_get_all()
 
 
 def cmd_play(args: list[str]) -> int:

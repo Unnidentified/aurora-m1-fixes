@@ -41,7 +41,7 @@ jobs:
         run: |
           gcc -shared -fPIC -O2 -Wall -Wextra -Werror \
             modules/03-keyboard/nocapsosd/nocapsosd.c -o /tmp/nocapsosd.so
-          gcc -O2 -Wall -Wextra -Werror \
+          gcc -O2 -Wall -Wextra -Werror -pthread \
             modules/04-touchpad/aurora-force-touchd.c \
             -lm -o /tmp/aurora-force-touchd
           gcc -O2 -Wall -Wextra -Werror \
