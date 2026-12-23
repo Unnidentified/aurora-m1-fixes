@@ -30,6 +30,15 @@ if [ -f "$BACKUP_DIR/04-touchpad/macos-scroll-scale.txt" ]; then
     /etc/libinput/macos-scroll-scale
 fi
 
+sudo install -m755 "$repo_dir/modules/04-touchpad/aurora-trackpad-helper" \
+  /usr/local/bin/aurora-trackpad-helper
+sudo install -m755 "$repo_dir/modules/04-touchpad/aurora-trackpad" \
+  /usr/local/bin/aurora-trackpad
+sudo install -m644 "$repo_dir/modules/04-touchpad/org.aurora.trackpad.policy" \
+  /usr/share/polkit-1/actions/org.aurora.trackpad.policy
+sudo install -m644 "$repo_dir/modules/04-touchpad/org.aurora.Trackpad.desktop" \
+  /usr/share/applications/org.aurora.Trackpad.desktop
+
 sudo rm -f /etc/modprobe.d/apple-trackpad-haptics.conf
 sudo install -m644 "$repo_dir/modules/04-touchpad/99-apple-trackpad-haptics.rules" \
   /etc/udev/rules.d/99-apple-trackpad-haptics.rules
