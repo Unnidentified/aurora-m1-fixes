@@ -15,11 +15,12 @@ Run `bash modules/04-touchpad/install.sh` (asks for sudo for build dependencies 
 
 ## Configurator & Ported Internals
 
-Launch **Trackpad Settings** (`aurora-trackpad`) for live control across three tabs:
+Launch **Trackpad Settings** (`aurora-trackpad`) for live control across four tabs plus a persistent bottom status and preview bar (`Press`, `Lift`, `Tap`, `Deep`, `Detent`):
 
-- **Haptics & Force Touch**: Save, switch, update, rename, and delete custom user presets (`~/.config/aurora-trackpad/presets.json`, storing haptics, force thresholds, GNOME pointer settings, and `99-maccurves.conf` env values). Switch seamlessly between **Host Force Touch Engine** (`0x21 = 1` + `0x53` over `aurora-force-touchd`) and **Hardware Firmware Mode** (`0x22` / `0x23` full waveform shaping). Includes live cairo force meter telemetry (`ABS_MT_PRESSURE` + filtered force), one-click `0x53` waveform audition (`ID 1` Lift, `ID 2` Press, `ID 5` Tap, `ID 6` Deep, `ID 15` Detent), Gaussian softness sliders, 3-tone harmonic multipliers (`Off` mirrors `Actuator_10` Light click's `ToneMultipliers.Light = 0` to eliminate firmware buzz), `MTForceFilter` smoothing, independent press/release hysteresis thresholds, motion & scroll click suppression, Stage 2 Deep Force Click (`KEY_FORCE_CLICK`), and `ActuateDetents`.
-- **Scroll & Pointer**: Live GNOME speed/gestures + ProductID 834 `HIDScrollAccelerationTable` (`LIBINPUT_TOUCHPAD_SCROLL_CURVE=product834`, index `0.3125`) and `maccurves` palm rules.
-- **Hardware & Backup**: Live readback of HID reports (`0x21`, `0x22`, `0x23`), sysfs `click_strength`, systemd status, and one-click restore of `/home/gefaaass/Backups/trackpad-backup-2026-12-23`.
+- **Haptics**: Save, switch, update, rename, and delete custom user presets (`~/.config/aurora-trackpad/presets.json`, storing haptics, force thresholds, GNOME pointer settings, and `99-maccurves.conf` env values) plus quick `Actuator_10` starter profiles. Switch seamlessly between **Firmware** (`0x22` / `0x23` waveform shaping) and **Host Mode** (`0x21 = 1` + `0x53` over `aurora-force-touchd`). Tune press/lift strength, lift ratio lock, and tone harmonics, with softness and 3-tone partial frequencies tucked under **Advanced Waveform Shaping**.
+- **Force Touch**: Adaptive light/dark live cairo force meter telemetry (`ABS_MT_PRESSURE` + filtered force), `MTForceFilter` smoothing, independent press/release hysteresis thresholds, cooldown, motion & scroll click suppression, Stage 2 Deep Force Click (`KEY_FORCE_CLICK`), and `ActuateDetents`.
+- **Pointer & Scroll**: Live GNOME speed/gestures + ProductID 834 `HIDScrollAccelerationTable` (`LIBINPUT_TOUCHPAD_SCROLL_CURVE=product834`, index `0.3125`) and `maccurves` palm rules.
+- **System**: Live readback of HID reports (`0x21`, `0x22`, `0x23`), sysfs `click_strength`, systemd status, and one-click restore of `/home/gefaaass/Backups/trackpad-backup-2026-12-23`.
 
 ## Haptic Tuning
 
