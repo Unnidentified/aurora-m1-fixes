@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Trackpad Settings
+Comment=Live trackpad haptic strength, scroll speed, and maccurves tuning
+Exec=/usr/local/bin/aurora-trackpad
+Icon=input-touchpad
+Terminal=false
+Categories=Settings;HardwareSettings;GTK;
+StartupNotify=true

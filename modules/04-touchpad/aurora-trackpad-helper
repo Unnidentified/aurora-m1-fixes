@@ -1,0 +1,84 @@
+#!/usr/bin/python3 -I
+# SPDX-License-Identifier: GPL-2.0-only
+"""Privileged helper for live and persistent Apple MTP trackpad click_strength."""
+
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+DRIVERS = Path("/sys/bus/hid/drivers/hid-apple-mtp-haptic")
+UDEV_RULE = Path("/etc/udev/rules.d/99-apple-trackpad-haptics.rules")
+
+
+def validate_pair(press_s: str, release_s: str) -> tuple[int, int]:
+    press = int(press_s, 10)
+    release = int(release_s, 10)
+    if not (0 <= press <= 255 and 0 <= release <= 255):
+        raise ValueError("Values must be between 0 and 255")
+    if (press == 0) != (release == 0):
+        raise ValueError("Use 0 0 for firmware default, or two values in 1..255")
+    return press, release
+
+
+def find_nodes() -> list[Path]:
+    return sorted(DRIVERS.glob("*/click_strength"))
+
+
+def write_live(press: int, release: int) -> str:
+    nodes = find_nodes()
+    if not nodes:
+        raise FileNotFoundError("No hid-apple-mtp-haptic click_strength node found")
+    payload = f"{press},{release}"
+    for node in nodes:
+        node.write_text(payload + "\n", encoding="utf-8")
+    return nodes[0].read_text(encoding="utf-8").strip()
+
+
+def write_rule(press: int, release: int) -> None:
+    content = (
+        "# Set Apple MTP trackpad firmware click strength (press,release; Apple default 35,19).\n"
+        'ACTION=="add|change|bind", SUBSYSTEM=="hid", DRIVER=="hid-apple-mtp-haptic", '
+        f'TEST=="click_strength", ATTR{{click_strength}}="{press},{release}"\n'
+    )
+    UDEV_RULE.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(
+        mode="w", encoding="utf-8", dir=UDEV_RULE.parent, delete=False
+    ) as tmp:
+        tmp_path = Path(tmp.name)
+        try:
+            tmp.write(content)
+            tmp.flush()
+            os.fchmod(tmp.fileno(), 0o644)
+            os.fsync(tmp.fileno())
+        except BaseException:
+            tmp_path.unlink(missing_ok=True)
+            raise
+    os.replace(tmp_path, UDEV_RULE)
+    subprocess.run(["udevadm", "control", "--reload-rules"], check=True)
+
+
+def main(args: list[str]) -> int:
+    if args == ["get"]:
+        nodes = find_nodes()
+        if not nodes:
+            raise FileNotFoundError("No hid-apple-mtp-haptic click_strength node found")
+        print(nodes[0].read_text(encoding="utf-8").strip())
+        return 0
+    if len(args) == 3 and args[0] in ("set", "persist"):
+        press, release = validate_pair(args[1], args[2])
+        actual = write_live(press, release)
+        if args[0] == "persist":
+            write_rule(press, release)
+        print(actual)
+        return 0
+    raise ValueError("Usage: aurora-trackpad-helper {get | set <p> <r> | persist <p> <r>}")
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main(sys.argv[1:]))
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        print(f"aurora-trackpad-helper: {exc}", file=sys.stderr)
+        raise SystemExit(1)

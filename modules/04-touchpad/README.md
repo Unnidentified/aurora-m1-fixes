@@ -10,7 +10,12 @@ Run `bash modules/04-touchpad/install.sh` (asks for sudo for build dependencies 
 2. Copy `maccurves` from `$BACKUP_DIR/04-touchpad/maccurves/` (or clone upstream if absent) and run `bash build.sh install`. Re-run after any system `libinput` update.
 3. Restore `/etc/libinput/macos-scroll-scale` (`0.082`) and `~/.config/environment.d/99-maccurves.conf` (`LIBINPUT_TOUCHPAD_PALM=stock`, `LIBINPUT_TOUCHPAD_SCROLL_SCALE=0.25`, which overrides the system file).
 4. Install `/etc/udev/rules.d/99-apple-trackpad-haptics.rules` (`click_strength=6,3` on `hid-apple-mtp-haptic`) and apply it live to `/sys/bus/hid/drivers/hid-apple-mtp-haptic/*/click_strength`.
-5. Apply `apply-gsettings.sh`, then log out and back in.
+5. Install the live mini configurator (`aurora-trackpad`, `aurora-trackpad-helper`, Polkit policy, and **Trackpad Settings** desktop launcher).
+6. Apply `apply-gsettings.sh`, then log out and back in.
+
+## Mini Configurator
+
+Launch **Trackpad Settings** from the start menu (or run `aurora-trackpad`) to adjust live haptic `click_strength` (`press,release` sliders & presets with optional reboot persistence via `aurora-trackpad-helper` + Polkit), live GNOME pointer/scroll speed & gestures, and `99-maccurves.conf`.
 
 ## Haptic Tuning
 
@@ -37,6 +42,8 @@ Omarchy Trackpad Plus was evaluated and rejected for this machine: it needs Hypr
 cd ~/Projects/maccurves && bash build.sh restore
 sudo dnf reinstall -y libinput
 sudo rm -f /etc/modprobe.d/apple-trackpad-haptics.conf /etc/udev/rules.d/99-apple-trackpad-haptics.rules
+sudo rm -f /usr/local/bin/aurora-trackpad /usr/local/bin/aurora-trackpad-helper
+sudo rm -f /usr/share/polkit-1/actions/org.aurora.trackpad.policy /usr/share/applications/org.aurora.Trackpad.desktop
 sudo udevadm control --reload-rules
 echo 0,0 | sudo tee /sys/bus/hid/drivers/hid-apple-mtp-haptic/*/click_strength >/dev/null
 rm -f ~/.config/environment.d/99-maccurves.conf
