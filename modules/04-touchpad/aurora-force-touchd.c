@@ -282,6 +282,11 @@ static int set_actuator_host_mode(int hfd, bool host_mode) {
     return ioctl(hfd, HIDIOCSFEATURE(sizeof(buf)), buf);
 }
 
+static void write_best_effort(int fd, const void *buf, size_t len) {
+    ssize_t r = write(fd, buf, len);
+    (void)r;
+}
+
 static void play_press(int hfd, const struct force_config *c) {
     if (hfd < 0 || c->press_strength <= 0) return;
     unsigned char msg[19] = {
@@ -290,14 +295,14 @@ static void play_press(int hfd, const struct force_config *c) {
         (unsigned char)c->tone_type[1], (unsigned char)c->tone_amp[1], (unsigned char)c->tone_delay[1], (unsigned char)c->tone_dur[1], (unsigned char)c->tone_freq[1],
         (unsigned char)c->tone_type[2], (unsigned char)c->tone_amp[2], (unsigned char)c->tone_delay[2], (unsigned char)c->tone_dur[2], (unsigned char)c->tone_freq[2],
     };
-    (void)write(hfd, msg, sizeof(msg));
+    write_best_effort(hfd, msg, sizeof(msg));
 }
 
 static void play_release(int hfd, const struct force_config *c) {
     if (hfd < 0) return;
     int s = c->release_enabled ? c->release_strength : 0;
     unsigned char msg[4] = { 0x53, 0x01, (unsigned char)s, (unsigned char)c->release_softness };
-    (void)write(hfd, msg, sizeof(msg));
+    write_best_effort(hfd, msg, sizeof(msg));
 }
 
 static void play_deep(int hfd, const struct force_config *c) {
@@ -309,7 +314,7 @@ static void play_deep(int hfd, const struct force_config *c) {
         0x01, t0, 0x18, 0x18, 0x4f,
         0x02, t1, 0x60, 0x0c, 0x25,
     };
-    (void)write(hfd, msg, sizeof(msg));
+    write_best_effort(hfd, msg, sizeof(msg));
 }
 
 static void play_detent(int hfd, const struct force_config *c) {
@@ -318,7 +323,7 @@ static void play_detent(int hfd, const struct force_config *c) {
         0x53, 0x01, 0x00, 0x90,
         0x01, (unsigned char)c->detent_strength, 0x00, 0x73, 0xf0,
     };
-    (void)write(hfd, msg, sizeof(msg));
+    write_best_effort(hfd, msg, sizeof(msg));
 }
 
 static int create_virtual_touchpad(int src_fd, int *res_x_out, int *res_y_out) {
@@ -499,7 +504,7 @@ static void emit_ev(int ufd, uint16_t type, uint16_t code, int32_t value) {
     ev.type = type;
     ev.code = code;
     ev.value = value;
-    (void)write(ufd, &ev, sizeof(ev));
+    write_best_effort(ufd, &ev, sizeof(ev));
 }
 
 static int setup_telemetry_socket(void) {
@@ -874,7 +879,7 @@ int main(int argc, char **argv) {
             }
 
             if (nframe > 0)
-                (void)write(ui_fd, frame, (size_t)nframe * sizeof(struct input_event));
+                write_best_effort(ui_fd, frame, (size_t)nframe * sizeof(struct input_event));
             if (fe.button_down != prev_btn)
                 emit_ev(ui_fd, EV_KEY, BTN_LEFT, fe.button_down ? 1 : 0);
             emit_ev(ui_fd, EV_SYN, SYN_REPORT, 0);

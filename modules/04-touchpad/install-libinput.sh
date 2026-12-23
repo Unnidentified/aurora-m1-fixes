@@ -30,7 +30,11 @@ git apply "$SCROLL_PATCH"
 meson setup build --reconfigure --prefix=/usr --buildtype=release --strip -Dtests=false -Ddocumentation=false -Ddebug-gui=false >/dev/null
 ninja -C build
 
-REAL="$(ls build/libinput.so.10.* | head -n1)"
+REAL=""
+for f in build/libinput.so.10.*; do
+  [[ -e "$f" && ! -d "$f" ]] && REAL="$f" && break
+done
+[[ -n "$REAL" ]] || { echo "Built libinput shared library not found" >&2; exit 1; }
 LINK="$(ldconfig -p | awk '/libinput\.so\.10 /{print $NF; exit}')"
 LIB="$(readlink -f "$LINK")"
 LIB="${LIB%.orig}"
