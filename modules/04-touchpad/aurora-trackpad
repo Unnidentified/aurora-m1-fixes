@@ -2,6 +2,7 @@
 """Aurora Trackpad: Full M1 Pro Haptics, Force Touch and macOS Curve Configurator."""
 import base64
 import json
+import math
 import os
 import re
 import select
@@ -39,14 +40,13 @@ TONE_MULTIPLIERS = {
 # Actuator_10 (ProductID 834) presets:
 # (label, press_str, rel_str, press_soft, rel_soft, tone_preset, press_thr, rel_thr)
 ACTUATOR_PRESETS = [
-    ("Whisper (Ultra Low)", 3, 2, 168, 144, "off", 75, 45),
-    ("Very Low (Crisp)", 6, 3, 168, 144, "off", 85, 50),
+    ("Whisper", 3, 2, 168, 144, "off", 75, 45),
+    ("Very Low", 6, 3, 168, 144, "off", 85, 50),
     ("Soft Low", 12, 6, 168, 144, "off", 85, 50),
-    ("macOS Light", 30, 16, 168, 144, "off", 95, 58),
-    ("macOS Medium", 35, 19, 168, 144, "medium", 110, 68),
-    ("macOS Firm", 44, 19, 168, 144, "firm", 140, 88),
+    ("Light", 30, 16, 168, 144, "off", 95, 58),
+    ("Medium", 35, 19, 168, 144, "medium", 110, 68),
+    ("Firm", 44, 19, 168, 144, "firm", 140, 88),
 ]
-
 
 ENV_KEYS = (
     "LIBINPUT_TOUCHPAD_SCROLL_SCALE",
@@ -128,18 +128,30 @@ def write_env_conf(vals: dict[str, str]) -> None:
     ENV_FILE.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
+def _rounded_rect(cr, x: float, y: float, w: float, h: float, r: float) -> None:
+    r = min(r, w / 2.0, h / 2.0)
+    if w <= 0 or h <= 0:
+        return
+    cr.new_sub_path()
+    cr.arc(x + w - r, y + r, r, -math.pi / 2, 0)
+    cr.arc(x + w - r, y + h - r, r, 0, math.pi / 2)
+    cr.arc(x + r, y + h - r, r, math.pi / 2, math.pi)
+    cr.arc(x + r, y + r, r, math.pi, 3 * math.pi / 2)
+    cr.close_path()
+
+
 class ForceMeterWidget(Gtk.DrawingArea):
-    """Live cairo force bar showing filtered/raw pressure and Press/Release/Deep thresholds."""
+    """Adaptive light/dark cairo force bar with threshold markers and raw peak hairline."""
 
     def __init__(self) -> None:
         super().__init__()
-        self.set_content_height(46)
+        self.set_content_height(54)
         self.set_hexpand(True)
         self.set_draw_func(self._draw)
         self.raw = 0
         self.filt = 0
-        self.press_thr = 105
-        self.rel_thr = 64
+        self.press_thr = 85
+        self.rel_thr = 50
         self.deep_thr = 480
         self.deep_enabled = False
         self.btn = False
@@ -156,65 +168,121 @@ class ForceMeterWidget(Gtk.DrawingArea):
         self.queue_draw()
 
     def _draw(self, _area, cr, w: int, h: int) -> None:
-        max_scale = max(650.0, float(self.deep_thr) * 1.25 if self.deep_enabled else float(self.press_thr) * 2.2)
-        bar_y, bar_h = 8.0, float(h) - 22.0
+        fg = self.get_color()
+        is_dark = (0.299 * fg.red + 0.587 * fg.green + 0.114 * fg.blue) > 0.5
+        max_scale = max(650.0, float(self.deep_thr) * 1.25 if self.deep_enabled else float(self.press_thr) * 2.4)
+        bar_y, bar_h = 10.0, 20.0
+        radius = 8.0
 
-        # Background track
-        cr.set_source_rgba(0.5, 0.5, 0.5, 0.18)
-        cr.rectangle(0, bar_y, w, bar_h)
+        # Track
+        cr.set_source_rgba(fg.red, fg.green, fg.blue, 0.10 if is_dark else 0.08)
+        _rounded_rect(cr, 0, bar_y, w, bar_h, radius)
         cr.fill()
 
-        # Filtered pressure fill
+        # Filtered fill (clipped inside rounded track)
         frac = min(1.0, max(0.0, float(self.filt) / max_scale))
-        if self.deep:
-            cr.set_source_rgba(0.88, 0.36, 0.25, 0.92)
-        elif self.btn:
-            cr.set_source_rgba(0.24, 0.68, 0.48, 0.92)
-        else:
-            cr.set_source_rgba(0.38, 0.62, 0.92, 0.85)
-        cr.rectangle(0, bar_y, w * frac, bar_h)
-        cr.fill()
+        fill_w = w * frac
+        if fill_w > 1.0:
+            cr.save()
+            _rounded_rect(cr, 0, bar_y, w, bar_h, radius)
+            cr.clip()
+            if self.deep:
+                cr.set_source_rgba(0.90, 0.35, 0.25, 0.92)
+            elif self.btn:
+                cr.set_source_rgba(0.25, 0.72, 0.48, 0.92)
+            else:
+                cr.set_source_rgba(0.28, 0.56, 0.94, 0.88)
+            cr.rectangle(0, bar_y, fill_w, bar_h)
+            cr.fill()
+            cr.restore()
 
         # Raw peak hairline
-        raw_x = min(float(w - 2), max(0.0, (float(self.raw) / max_scale) * w))
         if self.raw > 0:
-            cr.set_source_rgba(0.95, 0.95, 0.95, 0.85)
+            raw_x = min(float(w - 2), max(1.0, (float(self.raw) / max_scale) * w))
+            cr.set_source_rgba(fg.red, fg.green, fg.blue, 0.78)
             cr.set_line_width(2.0)
-            cr.move_to(raw_x, bar_y)
-            cr.line_to(raw_x, bar_y + bar_h)
+            cr.move_to(raw_x, bar_y + 1.0)
+            cr.line_to(raw_x, bar_y + bar_h - 1.0)
             cr.stroke()
 
-        # Threshold markers
+        # Threshold markers (spaced cleanly so labels never overlap)
+        amber = (0.94, 0.66, 0.18, 0.95) if is_dark else (0.76, 0.45, 0.02, 0.95)
+        press_col = (fg.red, fg.green, fg.blue, 0.85)
+        red = (0.94, 0.38, 0.32, 0.95) if is_dark else (0.78, 0.18, 0.14, 0.95)
         markers = [
-            (self.rel_thr, (0.95, 0.72, 0.25, 0.9), f"Rel {self.rel_thr}"),
-            (self.press_thr, (0.98, 0.98, 0.98, 0.95), f"Press {self.press_thr}"),
+            (self.rel_thr, amber, f"Rel {self.rel_thr}"),
+            (self.press_thr, press_col, f"Press {self.press_thr}"),
         ]
         if self.deep_enabled:
-            markers.append((self.deep_thr, (0.95, 0.42, 0.35, 0.95), f"Deep {self.deep_thr}"))
+            markers.append((self.deep_thr, red, f"Deep {self.deep_thr}"))
 
         cr.select_font_face("Sans", 0, 0)
-        cr.set_font_size(10.0)
+        cr.set_font_size(10.5)
+        last_tx_end = -100.0
         for val, rgba, label in markers:
             x = min(float(w - 2), max(1.0, (float(val) / max_scale) * w))
             cr.set_source_rgba(*rgba)
-            cr.set_line_width(1.5)
-            cr.move_to(x, bar_y - 3)
-            cr.line_to(x, bar_y + bar_h + 3)
+            cr.set_line_width(1.75)
+            cr.move_to(x, bar_y - 4.0)
+            cr.line_to(x, bar_y + bar_h + 4.0)
             cr.stroke()
-            tx = max(2.0, min(float(w) - 56.0, x - 18.0))
-            cr.move_to(tx, float(h) - 2.0)
+
+            ext = cr.text_extents(label)
+            tx = max(0.0, min(float(w) - ext.width - 2.0, x - ext.width / 2.0))
+            if tx < last_tx_end + 8.0:
+                tx = min(float(w) - ext.width - 2.0, last_tx_end + 8.0)
+            last_tx_end = tx + ext.width
+            cr.move_to(tx, float(h) - 5.0)
             cr.show_text(label)
+
+
+CSS = """
+.preset-chip {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 99px;
+  background-color: alpha(@accent_bg_color, 0.16);
+  color: @accent_color;
+}
+.status-pill {
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 99px;
+  background-color: alpha(currentColor, 0.08);
+}
+.status-pill.ok {
+  color: @success_color;
+  background-color: alpha(@success_bg_color, 0.14);
+}
+.status-pill.err {
+  color: @error_color;
+  background-color: alpha(@error_bg_color, 0.14);
+}
+.preview-bar {
+  padding: 8px 14px;
+  border-top: 1px solid alpha(currentColor, 0.10);
+}
+.quick-preset-btn {
+  padding: 5px 10px;
+  font-size: 12.5px;
+}
+"""
 
 
 class TrackpadWindow(Adw.ApplicationWindow):
     def __init__(self, app: Adw.Application) -> None:
         super().__init__(application=app, title="Trackpad Settings")
-        self.set_default_size(640, 820)
+        self.set_default_size(740, 680)
+        self.set_size_request(560, 500)
+
         self.gs = Gio.Settings.new(SCHEMA)
         self.env_vals = read_env_conf()
         self.preset_store = read_user_presets()
         self.preset_names: list[str] = []
+        self._model_preset_names: list[str] = []
         self.active_preset: str | None = self.preset_store.get("last_preset")
+        self._saved_preset_handler_id = 0
         self.cfg: dict = {}
         self.live: dict = {}
         self._sync_depth = 0
@@ -233,23 +301,27 @@ class TrackpadWindow(Adw.ApplicationWindow):
         self.stack = Adw.ViewStack()
         switcher = Adw.ViewSwitcher(stack=self.stack, policy=Adw.ViewSwitcherPolicy.WIDE)
         header.set_title_widget(switcher)
-
-        self.status_badge = Gtk.Label(label="Ready")
-        self.status_badge.add_css_class("dim-label")
-        self.status_badge.add_css_class("caption")
-        header.pack_end(self.status_badge)
         root.add_top_bar(header)
 
-        self.banner = Adw.Banner(title="Compositor environment changed. Log out and back in for scroll/accel curve updates.")
+        # Relogin notice banner (only shown when 99-maccurves.conf changes)
+        self.banner = Adw.Banner(
+            title="Log out and back in for scroll and acceleration curve updates.",
+            button_label="Dismiss",
+        )
+        self.banner.connect("button-clicked", lambda _b: self.banner.set_revealed(False))
         self.banner.set_revealed(False)
         vbox_main = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
         vbox_main.append(self.banner)
         vbox_main.append(self.stack)
         root.set_content(vbox_main)
 
+        # Persistent bottom preview & status bar (accessible on every tab)
+        root.add_bottom_bar(self._build_bottom_bar())
+
         self._build_haptics_tab()
+        self._build_force_tab()
         self._build_scroll_tab()
-        self._build_inspector_tab()
+        self._build_system_tab()
 
         self._load_state_from_helper()
         self._sync_ui_from_state()
@@ -264,6 +336,48 @@ class TrackpadWindow(Adw.ApplicationWindow):
         self._telem_stop = True
         return False
 
+    def _set_status(self, text: str, kind: str = "neutral") -> None:
+        self.status_badge.set_label(text)
+        for cls in ("ok", "err"):
+            self.status_badge.remove_css_class(cls)
+        if kind in ("ok", "err"):
+            self.status_badge.add_css_class(kind)
+
+    # ------------------------------------------------------------------ Bottom Bar
+    def _build_bottom_bar(self) -> Gtk.Widget:
+        bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        bar.add_css_class("preview-bar")
+
+        self.status_badge = Gtk.Label(label="Ready")
+        self.status_badge.add_css_class("status-pill")
+        self.status_badge.set_valign(Gtk.Align.CENTER)
+        bar.append(self.status_badge)
+
+        spacer = Gtk.Box()
+        spacer.set_hexpand(True)
+        bar.append(spacer)
+
+        test_lbl = Gtk.Label(label="Preview")
+        test_lbl.add_css_class("caption")
+        test_lbl.add_css_class("dim-label")
+        bar.append(test_lbl)
+
+        linked = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
+        linked.add_css_class("linked")
+        for label, kind, tip in [
+            ("Press", "press", "Play current press click waveform"),
+            ("Lift", "release", "Play current release waveform"),
+            ("Tap", "tap", "Play light tap feedback"),
+            ("Deep", "deep", "Play Stage 2 deep click waveform"),
+            ("Detent", "detent", "Play subtle detent tick"),
+        ]:
+            b = Gtk.Button(label=label, tooltip_text=tip)
+            b.add_css_class("quick-preset-btn")
+            b.connect("clicked", lambda _b, k=kind: self._play_test(k))
+            linked.append(b)
+        bar.append(linked)
+        return bar
+
     # ------------------------------------------------------------------ Helper IPC
     def _helper_run(self, *args: str) -> subprocess.CompletedProcess:
         cmd = [HELPER, *args] if os.geteuid() == 0 else ["pkexec", HELPER, *args]
@@ -276,17 +390,18 @@ class TrackpadWindow(Adw.ApplicationWindow):
                 data = json.loads(r.stdout.strip())
                 self.cfg = data.get("config", {})
                 self.live = data.get("live", {})
+                self._set_status("Synced", "ok")
                 return
             except json.JSONDecodeError:
                 pass
-        self.status_badge.set_label("Helper offline")
+        self._set_status("Helper offline", "err")
 
     def _schedule_apply(self) -> None:
         if self._syncing:
             return
         if self._apply_timer:
             GLib.source_remove(self._apply_timer)
-        self._apply_timer = GLib.timeout_add(280, self._flush_apply)
+        self._apply_timer = GLib.timeout_add(240, self._flush_apply)
 
     def _flush_apply(self) -> bool:
         self._apply_timer = None
@@ -297,7 +412,7 @@ class TrackpadWindow(Adw.ApplicationWindow):
             if self._apply_running:
                 return False
             self._apply_running = True
-        self.status_badge.set_label("Applying…")
+        self._set_status("Applying...")
         threading.Thread(target=self._apply_worker, daemon=True).start()
         return False
 
@@ -321,10 +436,10 @@ class TrackpadWindow(Adw.ApplicationWindow):
                     self.live = data.get("live", self.live)
                 except json.JSONDecodeError:
                     pass
-            self.status_badge.set_label("Saved live")
+            self._set_status("Saved live", "ok")
             self._refresh_inspector_labels()
         else:
-            self.status_badge.set_label(f"Err: {err[:28] or rc}")
+            self._set_status(f"Err: {err[:28] or rc}", "err")
         return False
 
     def _play_test(self, kind: str) -> None:
@@ -349,50 +464,13 @@ class TrackpadWindow(Adw.ApplicationWindow):
             daemon=True,
         ).start()
 
-    # ------------------------------------------------------------------ Tab 1: Haptics & Force Touch
+    # ------------------------------------------------------------------ Tab 1: Haptics
     def _build_haptics_tab(self) -> None:
         page = Adw.PreferencesPage()
-        self.stack.add_titled_with_icon(page, "haptics", "Haptics & Force", "input-touchpad-symbolic")
+        self.stack.add_titled_with_icon(page, "haptics", "Haptics", "input-touchpad-symbolic")
 
-        # Live Force &amp; Test Pad group
-        g_live = Adw.PreferencesGroup(title="Live Force Meter &amp; Actuator Preview")
-        page.add(g_live)
-
-        meter_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
-        meter_box.set_margin_top(10)
-        meter_box.set_margin_bottom(10)
-        meter_box.set_margin_start(12)
-        meter_box.set_margin_end(12)
-
-        self.meter = ForceMeterWidget()
-        meter_box.append(self.meter)
-
-        self.telem_label = Gtk.Label(label="Touch the trackpad to inspect live sensor force, speed, and threshold markers.")
-        self.telem_label.add_css_class("caption")
-        self.telem_label.add_css_class("dim-label")
-        self.telem_label.set_halign(Gtk.Align.START)
-        meter_box.append(self.telem_label)
-
-        btn_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
-        btn_row.set_homogeneous(True)
-        for label, kind in [("Play Press", "press"), ("Play Lift", "release"), ("Tap", "tap"), ("Deep", "deep"), ("Detent", "detent")]:
-            b = Gtk.Button(label=label)
-            b.add_css_class("pill")
-            b.connect("clicked", lambda _b, k=kind: self._play_test(k))
-            btn_row.append(b)
-        meter_box.append(btn_row)
-
-        meter_card = Gtk.ListBox()
-        meter_card.add_css_class("boxed-list")
-        meter_row = Gtk.ListBoxRow(activatable=False, selectable=False, child=meter_box)
-        meter_card.append(meter_row)
-        g_live.add(meter_card)
-
-        # Control Mode &amp; Presets
-        g_saved = Adw.PreferencesGroup(
-            title="Saved Presets",
-            description="Save and switch custom haptics, threshold, pointer, and scroll profiles",
-        )
+        # 1. Compact Saved Presets bar (single row with inline icon actions)
+        g_saved = Adw.PreferencesGroup(title="Presets")
         page.add(g_saved)
 
         self.saved_preset_row = Adw.ComboRow(
@@ -401,121 +479,147 @@ class TrackpadWindow(Adw.ApplicationWindow):
             model=Gtk.StringList.new(["No saved presets"]),
         )
         self.saved_preset_row.set_sensitive(False)
-        self.saved_preset_row.connect("notify::selected", self._on_saved_preset_selected)
-        g_saved.add(self.saved_preset_row)
+        self._saved_preset_handler_id = self.saved_preset_row.connect(
+            "notify::selected", self._on_saved_preset_selected
+        )
 
-        saved_btn_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6, homogeneous=True)
-        saved_btn_box.set_margin_top(8)
-        saved_btn_box.set_margin_bottom(8)
-        saved_btn_box.set_margin_start(12)
-        saved_btn_box.set_margin_end(12)
+        self.modified_chip = Gtk.Label(label="Modified", valign=Gtk.Align.CENTER)
+        self.modified_chip.add_css_class("preset-chip")
+        self.modified_chip.set_visible(False)
 
-        self.btn_save_preset = Gtk.Button(label="Save As...")
-        self.btn_save_preset.add_css_class("suggested-action")
-        self.btn_save_preset.add_css_class("pill")
-        self.btn_save_preset.connect("clicked", self._on_save_preset_as_clicked)
-
-        self.btn_update_preset = Gtk.Button(label="Update")
-        self.btn_update_preset.add_css_class("pill")
+        action_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4, valign=Gtk.Align.CENTER)
+        self.btn_update_preset = Gtk.Button(
+            icon_name="document-save-symbolic",
+            tooltip_text="Update active preset with current settings",
+        )
+        self.btn_update_preset.add_css_class("flat")
         self.btn_update_preset.connect("clicked", self._on_update_preset_clicked)
 
-        self.btn_rename_preset = Gtk.Button(label="Rename")
-        self.btn_rename_preset.add_css_class("pill")
+        self.btn_save_preset = Gtk.Button(
+            label="Save As",
+            tooltip_text="Save current settings as a new preset",
+        )
+        self.btn_save_preset.add_css_class("suggested-action")
+        self.btn_save_preset.set_valign(Gtk.Align.CENTER)
+        self.btn_save_preset.connect("clicked", self._on_save_preset_as_clicked)
+
+        self.btn_rename_preset = Gtk.Button(
+            icon_name="document-edit-symbolic",
+            tooltip_text="Rename active preset",
+        )
+        self.btn_rename_preset.add_css_class("flat")
         self.btn_rename_preset.connect("clicked", self._on_rename_preset_clicked)
 
-        self.btn_delete_preset = Gtk.Button(label="Delete")
-        self.btn_delete_preset.add_css_class("destructive-action")
-        self.btn_delete_preset.add_css_class("pill")
+        self.btn_delete_preset = Gtk.Button(
+            icon_name="user-trash-symbolic",
+            tooltip_text="Delete active preset",
+        )
+        self.btn_delete_preset.add_css_class("flat")
         self.btn_delete_preset.connect("clicked", self._on_delete_preset_clicked)
 
-        saved_btn_box.append(self.btn_save_preset)
-        saved_btn_box.append(self.btn_update_preset)
-        saved_btn_box.append(self.btn_rename_preset)
-        saved_btn_box.append(self.btn_delete_preset)
-        saved_card = Gtk.ListBox()
-        saved_card.add_css_class("boxed-list")
-        saved_card.append(Gtk.ListBoxRow(activatable=False, selectable=False, child=saved_btn_box))
-        g_saved.add(saved_card)
+        action_box.append(self.modified_chip)
+        action_box.append(self.btn_update_preset)
+        action_box.append(self.btn_rename_preset)
+        action_box.append(self.btn_delete_preset)
+        action_box.append(self.btn_save_preset)
+        self.saved_preset_row.add_suffix(action_box)
+        g_saved.add(self.saved_preset_row)
 
-        g_mode = Adw.PreferencesGroup(title="Actuator Control Mode &amp; macOS Presets")
-        page.add(g_mode)
-
-        self.mode_row = Adw.ComboRow(
-            title="Haptic Engine",
-            subtitle="Host mode adds force thresholds, MTForceFilter, motion suppression, 0-lift, Deep Click, and Detents",
-            model=Gtk.StringList.new(["Host Force Touch (0x21=1)", "Hardware Firmware (0x22/0x23)"]),
-        )
-        self.mode_row.connect("notify::selected", self._on_mode_changed)
-        g_mode.add(self.mode_row)
-
-        preset_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
-        preset_box.set_margin_top(8)
-        preset_box.set_margin_bottom(8)
-        preset_box.set_margin_start(12)
-        preset_box.set_margin_end(12)
-        p_lbl = Gtk.Label(label="Actuator_10 Presets (press/lift strength, tones, and force thresholds)")
-        p_lbl.add_css_class("caption")
-        p_lbl.add_css_class("dim-label")
-        p_lbl.set_halign(Gtk.Align.START)
-        preset_box.append(p_lbl)
-        pbox = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6, homogeneous=True)
+        # Quick macOS starter profiles in one crisp linked row
+        starter_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        starter_box.set_margin_top(8)
+        starter_box.set_margin_bottom(8)
+        starter_box.set_margin_start(12)
+        starter_box.set_margin_end(12)
+        s_lbl = Gtk.Label(label="Quick", xalign=0.0)
+        s_lbl.add_css_class("caption")
+        s_lbl.add_css_class("dim-label")
+        s_lbl.set_margin_end(4)
+        starter_box.append(s_lbl)
+        p_linked = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0, homogeneous=True)
+        p_linked.add_css_class("linked")
+        p_linked.set_hexpand(True)
         for idx, p in enumerate(ACTUATOR_PRESETS):
-            short = p[0].split(" (")[0].replace("macOS ", "")
-            b = Gtk.Button(label=short)
-            b.add_css_class("pill")
+            b = Gtk.Button(label=p[0])
+            b.add_css_class("quick-preset-btn")
             b.connect("clicked", self._on_preset_clicked, idx)
-            pbox.append(b)
-        preset_box.append(pbox)
+            p_linked.append(b)
+        starter_box.append(p_linked)
         pcard = Gtk.ListBox()
         pcard.add_css_class("boxed-list")
-        pcard.append(Gtk.ListBoxRow(activatable=False, selectable=False, child=preset_box))
-        g_mode.add(pcard)
+        pcard.append(Gtk.ListBoxRow(activatable=False, selectable=False, child=starter_box))
+        g_saved.add(pcard)
 
-        # Waveforms
-        g_wf = Adw.PreferencesGroup(title="Actuator_10 Waveform Shaping")
+        # 2. Haptic Engine selector (crisp segmented toggle, zero truncation)
+        g_mode = Adw.PreferencesGroup(title="Haptic Engine")
+        page.add(g_mode)
+
+        mode_row = Adw.ActionRow(
+            title="Actuator Mode",
+            subtitle="Firmware runs natively in hardware; Host adds live force thresholds, deep click, and detents",
+        )
+        self.mode_toggle = Adw.ToggleGroup(valign=Gtk.Align.CENTER, homogeneous=True)
+        self.mode_toggle.add(Adw.Toggle(name="firmware", label="Firmware"))
+        self.mode_toggle.add(Adw.Toggle(name="host", label="Host Mode"))
+        self.mode_toggle.connect("notify::active-name", self._on_mode_changed)
+        mode_row.add_suffix(self.mode_toggle)
+        g_mode.add(mode_row)
+
+        # 3. Primary click feel controls
+        g_wf = Adw.PreferencesGroup(title="Click Feel")
         page.add(g_wf)
 
         self.press_str_row, self.press_str_scale, self.press_str_lbl = self._make_scale_row(
-            "Press Strength", "Base Gaussian amplitude (Actuator_10 Light=30, Med=35, Very Low=6)",
+            "Press Strength", "Gaussian amplitude on click down (Light=30, Med=35, Very Low=6)",
             1, 80, 1, self._on_wf_changed,
         )
         g_wf.add(self.press_str_row)
 
-        self.rel_en_row = Adw.SwitchRow(title="Release (Lift) Feedback", subtitle="In Host mode, off plays 0-strength completely silent lift")
+        self.rel_en_row = Adw.SwitchRow(
+            title="Lift (Release) Feedback",
+            subtitle="Turn off in Host mode for completely silent lift",
+        )
         self.rel_en_row.connect("notify::active", self._on_wf_changed)
         g_wf.add(self.rel_en_row)
 
-        self.lock_ratio_row = Adw.SwitchRow(title="Lock Lift to macOS Ratio (0.54×)", subtitle="Matches Actuator_10 ID 1 / ID 2 balance (19 / 35)")
-        self.lock_ratio_row.connect("notify::active", self._on_wf_changed)
-        g_wf.add(self.lock_ratio_row)
-
         self.rel_str_row, self.rel_str_scale, self.rel_str_lbl = self._make_scale_row(
-            "Release Strength", "Gaussian amplitude on finger lift (ID 1)",
+            "Lift Strength", "Amplitude when lifting off the trackpad",
             0, 80, 1, self._on_wf_changed,
         )
         g_wf.add(self.rel_str_row)
 
-        self.press_soft_row, self.press_soft_scale, self.press_soft_lbl = self._make_scale_row(
-            "Press Softness (Envelope)", "Gaussian width/attack shaping (firmware default 168 / 0xa8)",
-            32, 250, 2, self._on_wf_changed,
+        self.lock_ratio_row = Adw.SwitchRow(
+            title="Lock Lift to macOS Ratio (0.54x)",
+            subtitle="Scales Lift automatically with Press (19 / 35)",
         )
-        g_wf.add(self.press_soft_row)
-
-        self.rel_soft_row, self.rel_soft_scale, self.rel_soft_lbl = self._make_scale_row(
-            "Release Softness", "Lift envelope shaping (firmware default 144 / 0x90)",
-            32, 250, 2, self._on_wf_changed,
-        )
-        g_wf.add(self.rel_soft_row)
+        self.lock_ratio_row.connect("notify::active", self._on_wf_changed)
+        g_wf.add(self.lock_ratio_row)
 
         self.tone_row = Adw.ComboRow(
-            title="Tone Harmonics (325 / 520 / 770 Hz)",
-            subtitle="Off mirrors macOS ToneMultipliers.Light = 0 (eliminates metallic buzz)",
-            model=Gtk.StringList.new(["Off (macOS Light - Crisp)", "Subtle (20%)", "Medium (40% - Default)", "Firm (60%)", "Custom"]),
+            title="Tone Harmonics",
+            subtitle="Off mirrors macOS Light click (crisp, no buzz)",
+            model=Gtk.StringList.new(["Off (Crisp)", "Subtle (20%)", "Medium (40%)", "Firm (60%)", "Custom"]),
         )
         self.tone_row.connect("notify::selected", self._on_tone_preset_changed)
         g_wf.add(self.tone_row)
 
-        self.tone_exp = Adw.ExpanderRow(title="Custom Tone Partials", subtitle="Fine-tune Actuator_10 3-tone amplitudes &amp; frequencies")
+        # 4. Advanced Waveform Shaping (collapsed by default so main view stays calm)
+        self.adv_exp = Adw.ExpanderRow(
+            title="Advanced Waveform Shaping",
+            subtitle="Envelope softness and 3-tone partial frequencies (325 / 520 / 770 Hz)",
+        )
+        self.press_soft_row, self.press_soft_scale, self.press_soft_lbl = self._make_scale_row(
+            "Press Softness", "Envelope width (firmware default 168)",
+            32, 250, 2, self._on_wf_changed,
+        )
+        self.adv_exp.add_row(self.press_soft_row)
+
+        self.rel_soft_row, self.rel_soft_scale, self.rel_soft_lbl = self._make_scale_row(
+            "Release Softness", "Lift envelope width (firmware default 144)",
+            32, 250, 2, self._on_wf_changed,
+        )
+        self.adv_exp.add_row(self.rel_soft_row)
+
         self.tone_amp_scales = []
         self.tone_freq_scales = []
         for idx, tb in enumerate(TONE_BASE):
@@ -523,66 +627,115 @@ class TrackpadWindow(Adw.ApplicationWindow):
             r_f, sc_f, lbl_f = self._make_scale_row(f"Tone {idx+1} Period Tick", "24 kHz period ticks (lower = higher pitch)", 10, 240, 1, self._on_custom_tone_changed)
             self.tone_amp_scales.append((sc_a, lbl_a))
             self.tone_freq_scales.append((sc_f, lbl_f))
-            self.tone_exp.add_row(r_a)
-            self.tone_exp.add_row(r_f)
-        r_rst = Adw.ActionRow(title="Reset Tone Frequencies", subtitle="Restore Actuator_10 325 / 520 / 770 Hz timings")
+            self.adv_exp.add_row(r_a)
+            self.adv_exp.add_row(r_f)
+        r_rst = Adw.ActionRow(title="Reset Tone Frequencies", subtitle="Restore canonical 325 / 520 / 770 Hz timings")
         b_rst = Gtk.Button(label="Reset", valign=Gtk.Align.CENTER)
         b_rst.connect("clicked", self._on_reset_tones_clicked)
         r_rst.add_suffix(b_rst)
-        self.tone_exp.add_row(r_rst)
-        g_wf.add(self.tone_exp)
+        self.adv_exp.add_row(r_rst)
+        g_wf.add(self.adv_exp)
 
-        # Force Thresholds &amp; Suppression (Host Mode)
+    # ------------------------------------------------------------------ Tab 2: Force Touch
+    def _build_force_tab(self) -> None:
+        page = Adw.PreferencesPage()
+        self.stack.add_titled_with_icon(page, "force", "Force Touch", "preferences-system-symbolic")
+
+        self.host_hint_banner = Adw.PreferencesGroup()
+        self.host_hint_row = Adw.ActionRow(
+            title="Host Force Touch mode is off",
+            subtitle="Switch to Host mode to activate live force sensing, thresholds, deep click, and detents.",
+        )
+        btn_switch_host = Gtk.Button(label="Enable Host Mode", valign=Gtk.Align.CENTER)
+        btn_switch_host.add_css_class("suggested-action")
+        btn_switch_host.connect("clicked", lambda _b: self.mode_toggle.set_active_name("host"))
+        self.host_hint_row.add_suffix(btn_switch_host)
+        self.host_hint_banner.add(self.host_hint_row)
+        page.add(self.host_hint_banner)
+
+        g_live = Adw.PreferencesGroup(title="Live Force Meter")
+        page.add(g_live)
+
+        meter_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        meter_box.set_margin_top(10)
+        meter_box.set_margin_bottom(10)
+        meter_box.set_margin_start(14)
+        meter_box.set_margin_end(14)
+
+        self.meter = ForceMeterWidget()
+        meter_box.append(self.meter)
+
+        self.telem_label = Gtk.Label(
+            label="Touch the trackpad in Host mode to stream live sensor force and speed."
+        )
+        self.telem_label.add_css_class("caption")
+        self.telem_label.add_css_class("dim-label")
+        self.telem_label.set_halign(Gtk.Align.START)
+        meter_box.append(self.telem_label)
+
+        meter_card = Gtk.ListBox()
+        meter_card.add_css_class("boxed-list")
+        meter_card.append(Gtk.ListBoxRow(activatable=False, selectable=False, child=meter_box))
+        g_live.add(meter_card)
+
         self.g_force = Adw.PreferencesGroup(
-            title="Force Thresholds &amp; Filtering (Host Mode)",
-            description="Ported MTForceFilter, MTForceThresholding hysteresis &amp; motion click protection",
+            title="Thresholds &amp; Filtering",
+            description="Hysteresis thresholds, EMA smoothing, and glide click protection",
         )
         page.add(self.g_force)
 
         self.press_thr_row, self.press_thr_scale, self.press_thr_lbl = self._make_scale_row(
-            "Press Threshold", "Force units needed to engage click (Light≈102, Med=120, Firm=156)",
+            "Press Threshold", "Force units to engage click (Light=95, Med=110, Firm=140)",
             35, 360, 5, self._on_force_changed,
         )
         self.g_force.add(self.press_thr_row)
 
         self.rel_thr_row, self.rel_thr_scale, self.rel_thr_lbl = self._make_scale_row(
-            "Release Threshold", "Hysteresis floor to unclick (prevents bounce)",
+            "Release Threshold", "Hysteresis floor to unclick",
             20, 320, 5, self._on_force_changed,
         )
         self.g_force.add(self.rel_thr_row)
 
         self.alpha_row, self.alpha_scale, self.alpha_lbl = self._make_scale_row(
-            "Force Smoothing (MTForceFilter)", "Lower = smoother anti-spike EMA; 1.00 = raw sensor",
+            "Force Smoothing", "Lower = smoother EMA; 1.00 = raw sensor",
             0.25, 1.00, 0.05, self._on_force_changed, digits=2,
         )
         self.g_force.add(self.alpha_row)
 
         self.cooldown_row, self.cooldown_scale, self.cooldown_lbl = self._make_scale_row(
-            "Refractory Cooldown (ms)", "Dead-time after release before next press can fire",
+            "Refractory Cooldown (ms)", "Dead-time after release before next click",
             0, 120, 5, self._on_force_changed,
         )
         self.g_force.add(self.cooldown_row)
 
-        self.motion_row = Adw.SwitchRow(title="Motion &amp; Scroll Click Suppression", subtitle="Elevates press threshold while gliding/scrolling")
+        self.motion_row = Adw.SwitchRow(
+            title="Motion Click Suppression",
+            subtitle="Raises press threshold while gliding or scrolling",
+        )
         self.motion_row.connect("notify::active", self._on_force_changed)
         self.g_force.add(self.motion_row)
 
         self.motion_scale_row, self.motion_scale, self.motion_lbl = self._make_scale_row(
-            "Suppression Strength", "Multiplier on glide &amp; multi-finger threshold boost",
+            "Suppression Strength", "Multiplier on glide threshold boost",
             0.0, 2.0, 0.1, self._on_force_changed, digits=1,
         )
         self.g_force.add(self.motion_scale_row)
 
-        self.palm_force_row = Adw.SwitchRow(title="Exclude Palms From Clicks", subtitle="Ignore resting palm / large contacts in click force sum")
+        self.palm_force_row = Adw.SwitchRow(
+            title="Exclude Palms From Clicks",
+            subtitle="Ignore resting palm or large contacts in click force sum",
+        )
         self.palm_force_row.connect("notify::active", self._on_force_changed)
         self.g_force.add(self.palm_force_row)
 
-        # Stage 2 Deep Click &amp; Detents
-        g_stages = Adw.PreferencesGroup(title="Multi-Stage Force Click &amp; Detents (Host Mode)")
-        page.add(g_stages)
+        self.g_stages = Adw.PreferencesGroup(title="Multi-Stage Click &amp; Detents")
+        page.add(self.g_stages)
 
-        self.deep_exp = Adw.ExpanderRow(title="Stage 2 Deep Force Click (ActuationID 6)", subtitle="Optional deep press above primary click")
-        self.deep_en_row = Adw.SwitchRow(title="Enable Deep Force Click", subtitle="macOS setting: com.apple.trackpad.forceClick")
+        self.deep_exp = Adw.ExpanderRow(
+            title="Stage 2 Deep Force Click",
+            subtitle="Secondary deep press above primary click (ActuationID 6)",
+        )
+        self.deep_en_row = Adw.SwitchRow(title="Enable Deep Force Click")
         self.deep_en_row.connect("notify::active", self._on_force_changed)
         self.deep_exp.add_row(self.deep_en_row)
         self.deep_thr_row, self.deep_thr_scale, self.deep_thr_lbl = self._make_scale_row(
@@ -596,38 +749,41 @@ class TrackpadWindow(Adw.ApplicationWindow):
         self.deep_key_row = Adw.SwitchRow(title="Emit KEY_FORCE_CLICK (358)", subtitle="Disable for haptic feedback only")
         self.deep_key_row.connect("notify::active", self._on_force_changed)
         self.deep_exp.add_row(self.deep_key_row)
-        g_stages.add(self.deep_exp)
+        self.g_stages.add(self.deep_exp)
 
-        self.detent_exp = Adw.ExpanderRow(title="Hold Detents (ActuateDetents / ID 15)", subtitle="Subtle 100 Hz sine ticks while increasing force")
+        self.detent_exp = Adw.ExpanderRow(
+            title="Hold Detents",
+            subtitle="Subtle 100 Hz sine ticks while increasing pressure (ActuationID 15)",
+        )
         self.detent_en_row = Adw.SwitchRow(title="Enable Force Detents")
         self.detent_en_row.connect("notify::active", self._on_force_changed)
         self.detent_exp.add_row(self.detent_en_row)
         self.detent_step_row, self.detent_step_scale, self.detent_step_lbl = self._make_scale_row(
-            "Detent Step (Force)", "Force increment per tick", 60, 360, 10, self._on_force_changed
+            "Detent Step", "Force increment per tick", 60, 360, 10, self._on_force_changed
         )
         self.detent_exp.add_row(self.detent_step_row)
         self.detent_str_row, self.detent_str_scale, self.detent_str_lbl = self._make_scale_row(
             "Detent Amplitude", "ID 15 sine strength", 2, 40, 1, self._on_force_changed
         )
         self.detent_exp.add_row(self.detent_str_row)
-        g_stages.add(self.detent_exp)
+        self.g_stages.add(self.detent_exp)
 
-    # ------------------------------------------------------------------ Tab 2: Scroll & Pointer
+    # ------------------------------------------------------------------ Tab 3: Pointer & Scroll
     def _build_scroll_tab(self) -> None:
         page = Adw.PreferencesPage()
-        self.stack.add_titled_with_icon(page, "motion", "Scroll & Pointer", "preferences-desktop-peripherals-symbolic")
+        self.stack.add_titled_with_icon(page, "motion", "Pointer & Scroll", "preferences-desktop-peripherals-symbolic")
 
-        g_live = Adw.PreferencesGroup(title="Pointer &amp; Gestures (Live via GNOME)", description="Applies instantaneously in GNOME")
+        g_live = Adw.PreferencesGroup(title="Pointer &amp; Gestures", description="Applies immediately in GNOME")
         page.add(g_live)
 
         self.ptr_speed_row, self.ptr_speed_scale, self.ptr_speed_lbl = self._make_scale_row(
-            "Pointer Speed", "0.00 = macOS Default (0.6875) under maccurves",
+            "Pointer Speed", "0.00 matches macOS default under maccurves",
             -1.0, 1.0, 0.05, self._on_gsettings_changed, digits=2,
         )
         g_live.add(self.ptr_speed_row)
 
         self.gnome_scroll_row, self.gnome_scroll_scale, self.gnome_scroll_lbl = self._make_scale_row(
-            "GNOME Scroll Speed", "Live multiplier layered over libinput",
+            "Scroll Speed", "Live GNOME multiplier layered over libinput",
             0.2, 2.5, 0.05, self._on_gsettings_changed, digits=2,
         )
         g_live.add(self.gnome_scroll_row)
@@ -644,69 +800,66 @@ class TrackpadWindow(Adw.ApplicationWindow):
         self.tap_drag_row.connect("notify::active", self._on_gsettings_changed)
         g_live.add(self.tap_drag_row)
 
-        self.dwt_row = Adw.SwitchRow(title="Disable While Typing (Stock DWT)")
+        self.dwt_row = Adw.SwitchRow(title="Disable While Typing")
         self.dwt_row.connect("notify::active", self._on_gsettings_changed)
         g_live.add(self.dwt_row)
 
         self.click_method_row = Adw.ComboRow(
-            title="Secondary Click Method",
-            model=Gtk.StringList.new(["Two-Finger Click (clickfinger)", "Corner Areas (areas)"]),
+            title="Secondary Click",
+            model=Gtk.StringList.new(["Two-Finger Click", "Corner Areas"]),
         )
         self.click_method_row.connect("notify::selected", self._on_gsettings_changed)
         g_live.add(self.click_method_row)
 
-        # maccurves + ProductID 834 group
         g_env = Adw.PreferencesGroup(
-            title="macOS Acceleration &amp; ProductID 834 Scroll Curve",
-            description="Stored in ~/.config/environment.d/99-maccurves.conf (applied at login)",
+            title="macOS Acceleration Curves",
+            description="Saved in ~/.config/environment.d/99-maccurves.conf (applied on next login)",
         )
         page.add(g_env)
 
         self.scroll_curve_row = Adw.ComboRow(
-            title="Scroll Acceleration Profile",
-            subtitle="Product 834 uses Apple's M1 Pro HIDScrollAccelerationTable + 120 Hz momentum",
-            model=Gtk.StringList.new(["Apple M1 Pro (ProductID 834)", "maccurves Linear (MBA 135-228)", "Stock libinput (No Momentum)"]),
+            title="Scroll Profile",
+            model=Gtk.StringList.new(["Apple M1 Pro (Product 834)", "maccurves Linear", "Stock libinput"]),
         )
         self.scroll_curve_row.connect("notify::selected", self._on_env_changed)
         g_env.add(self.scroll_curve_row)
 
         self.scroll_slider_row, self.scroll_slider_scale, self.scroll_slider_lbl = self._make_scale_row(
-            "Product 834 Scroll Acceleration Index", "macOS default HIDScrollAcceleration = 0.3125",
+            "Scroll Acceleration Index", "macOS default 0.3125",
             0.0, 1.0, 0.0625, self._on_env_changed, digits=4,
         )
         g_env.add(self.scroll_slider_row)
 
         self.scroll_scale_row, self.scroll_scale_scale, self.scroll_scale_lbl = self._make_scale_row(
-            "Global Scroll Scale", "0.082 Chromium-tuned · 0.25 Balanced · 0.50 Brisk",
+            "Global Scroll Scale", "0.082 Chromium, 0.25 balanced, 0.50 brisk",
             0.05, 1.00, 0.01, self._on_env_changed, digits=3,
         )
         g_env.add(self.scroll_scale_row)
 
         self.ptr_curve_row = Adw.ComboRow(
-            title="Pointer Acceleration Table",
-            model=Gtk.StringList.new(["Apple USB* Curve (Product 834)", "Stock libinput Adaptive"]),
+            title="Pointer Curve",
+            model=Gtk.StringList.new(["Apple USB* Table", "Stock libinput Adaptive"]),
         )
         self.ptr_curve_row.connect("notify::selected", self._on_env_changed)
         g_env.add(self.ptr_curve_row)
 
         self.mac_palm_row = Adw.ComboRow(
-            title="maccurves Pressure Palm Rules",
-            subtitle="On = filters light grazes using ABS_MT_PRESSURE &amp; touch size",
-            model=Gtk.StringList.new(["Stock GNOME DWT Only", "macOS Pressure + Size Palm Rejection"]),
+            title="Pressure Palm Rejection",
+            model=Gtk.StringList.new(["Stock GNOME DWT", "macOS Pressure + Size"]),
         )
         self.mac_palm_row.connect("notify::selected", self._on_env_changed)
         g_env.add(self.mac_palm_row)
 
         self.palm_firm_row, self.palm_firm_scale, self.palm_firm_lbl = self._make_scale_row(
-            "maccurves Firm Pressure Floor", "Touches below this pressure count as grazes (default 15)",
+            "Firm Pressure Floor", "Touches below this count as grazes (default 15)",
             1, 45, 1, self._on_env_changed,
         )
         g_env.add(self.palm_firm_row)
 
-    # ------------------------------------------------------------------ Tab 3: Inspector & Backups
-    def _build_inspector_tab(self) -> None:
+    # ------------------------------------------------------------------ Tab 4: System
+    def _build_system_tab(self) -> None:
         page = Adw.PreferencesPage()
-        self.stack.add_titled_with_icon(page, "inspect", "Hardware & Backup", "utilities-system-monitor-symbolic")
+        self.stack.add_titled_with_icon(page, "inspect", "System", "utilities-system-monitor-symbolic")
 
         g_hw = Adw.PreferencesGroup(title="Live Hardware &amp; Driver State")
         page.add(g_hw)
@@ -714,20 +867,24 @@ class TrackpadWindow(Adw.ApplicationWindow):
         self.insp_rows: dict[str, Adw.ActionRow] = {}
         for key, title in [
             ("mode", "Actuator Mode (Report 0x21)"),
-            ("daemon", "Force Touch Daemon (aurora-force-touch.service)"),
-            ("click_str", "Kernel sysfs click_strength"),
-            ("fw22", "Firmware Press Waveform (Report 0x22)"),
-            ("fw23", "Firmware Release Waveform (Report 0x23)"),
-            ("libinput", "System libinput.so.10 Curve Build"),
+            ("daemon", "Force Touch Daemon"),
+            ("click_str", "Kernel click_strength"),
+            ("fw22", "Firmware Press Waveform (0x22)"),
+            ("fw23", "Firmware Release Waveform (0x23)"),
+            ("libinput", "libinput Curve Build"),
         ]:
-            row = Adw.ActionRow(title=title, subtitle="…")
+            row = Adw.ActionRow(title=title, subtitle="Loading...")
+            row.add_css_class("property")
             g_hw.add(row)
             self.insp_rows[key] = row
 
-        g_act = Adw.PreferencesGroup(title="Actions &amp; Backup Restore")
+        g_act = Adw.PreferencesGroup(title="Maintenance")
         page.add(g_act)
 
-        r_ref = Adw.ActionRow(title="Refresh Hardware Readback", subtitle="Re-reads live HID reports and systemd service state")
+        r_ref = Adw.ActionRow(
+            title="Refresh Hardware Readback",
+            subtitle="Re-reads live HID feature reports and daemon status",
+        )
         b_ref = Gtk.Button(label="Refresh", valign=Gtk.Align.CENTER)
         b_ref.connect("clicked", lambda _b: (self._load_state_from_helper(), self._sync_ui_from_state()))
         r_ref.add_suffix(b_ref)
@@ -735,9 +892,9 @@ class TrackpadWindow(Adw.ApplicationWindow):
 
         r_bak = Adw.ActionRow(
             title="Restore Pre-Port Backup (2026-12-23)",
-            subtitle=f"Restores 15,43 firmware click + backed up dconf and 99-maccurves.conf from {BACKUP_DIR}",
+            subtitle=f"Restores 15,43 firmware click, dconf, and 99-maccurves.conf from {BACKUP_DIR}",
         )
-        b_bak = Gtk.Button(label="Restore Backup", valign=Gtk.Align.CENTER)
+        b_bak = Gtk.Button(label="Restore", valign=Gtk.Align.CENTER)
         b_bak.add_css_class("destructive-action")
         b_bak.connect("clicked", self._on_restore_backup)
         r_bak.add_suffix(b_bak)
@@ -749,6 +906,7 @@ class TrackpadWindow(Adw.ApplicationWindow):
         box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8, valign=Gtk.Align.CENTER)
         lbl = Gtk.Label(width_chars=6, xalign=1.0)
         lbl.add_css_class("monospace")
+        lbl.add_css_class("numeric")
         scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, lo, hi, step)
         scale.set_size_request(190, -1)
         scale.set_draw_value(False)
@@ -763,8 +921,8 @@ class TrackpadWindow(Adw.ApplicationWindow):
         self._sync_depth += 1
         try:
             c = self.cfg
-            is_host = c.get("mode", "host") == "host"
-            self.mode_row.set_selected(0 if is_host else 1)
+            is_host = c.get("mode", "firmware") == "host"
+            self.mode_toggle.set_active_name("host" if is_host else "firmware")
 
             ps = int(c.get("press_strength", 6))
             rs = int(c.get("release_strength", 3))
@@ -787,48 +945,60 @@ class TrackpadWindow(Adw.ApplicationWindow):
                 sc_f, lbl_f = self.tone_freq_scales[idx]
                 amp = int(tones[idx].get("amp", 0))
                 freq = int(tones[idx].get("freq", TONE_BASE[idx]["freq"]))
-                sc_a.set_value(amp); lbl_a.set_label(str(amp))
-                sc_f.set_value(freq); lbl_f.set_label(str(freq))
+                sc_a.set_value(amp)
+                lbl_a.set_label(str(amp))
+                sc_f.set_value(freq)
+                lbl_f.set_label(str(freq))
 
-            pt = int(c.get("press_threshold", 105))
-            rt = int(c.get("release_threshold", 64))
+            pt = int(c.get("press_threshold", 85))
+            rt = int(c.get("release_threshold", 50))
             alpha = float(c.get("filter_alpha", 0.75))
             cd = int(c.get("cooldown_ms", 25))
             ms = float(c.get("motion_boost_scale", 1.0))
-            self.press_thr_scale.set_value(pt); self.press_thr_lbl.set_label(str(pt))
-            self.rel_thr_scale.set_value(rt); self.rel_thr_lbl.set_label(str(rt))
-            self.alpha_scale.set_value(alpha); self.alpha_lbl.set_label(f"{alpha:.2f}")
-            self.cooldown_scale.set_value(cd); self.cooldown_lbl.set_label(str(cd))
+            self.press_thr_scale.set_value(pt)
+            self.press_thr_lbl.set_label(str(pt))
+            self.rel_thr_scale.set_value(rt)
+            self.rel_thr_lbl.set_label(str(rt))
+            self.alpha_scale.set_value(alpha)
+            self.alpha_lbl.set_label(f"{alpha:.2f}")
+            self.cooldown_scale.set_value(cd)
+            self.cooldown_lbl.set_label(str(cd))
             self.motion_row.set_active(bool(c.get("motion_suppression", True)))
-            self.motion_scale.set_value(ms); self.motion_lbl.set_label(f"{ms:.1f}×")
+            self.motion_scale.set_value(ms)
+            self.motion_lbl.set_label(f"{ms:.1f}x")
             self.palm_force_row.set_active(bool(c.get("palm_filter", True)))
 
             self.deep_en_row.set_active(bool(c.get("deep_enabled", False)))
             dt = int(c.get("deep_threshold", 480))
             ds = int(c.get("deep_strength", 12))
-            self.deep_thr_scale.set_value(dt); self.deep_thr_lbl.set_label(str(dt))
-            self.deep_str_scale.set_value(ds); self.deep_str_lbl.set_label(str(ds))
+            self.deep_thr_scale.set_value(dt)
+            self.deep_thr_lbl.set_label(str(dt))
+            self.deep_str_scale.set_value(ds)
+            self.deep_str_lbl.set_label(str(ds))
             self.deep_key_row.set_active(bool(c.get("deep_emit_key", True)))
 
             self.detent_en_row.set_active(bool(c.get("detents_enabled", False)))
             dstep = int(c.get("detent_step", 120))
             dstr = int(c.get("detent_strength", 14))
-            self.detent_step_scale.set_value(dstep); self.detent_step_lbl.set_label(str(dstep))
-            self.detent_str_scale.set_value(dstr); self.detent_str_lbl.set_label(str(dstr))
+            self.detent_step_scale.set_value(dstep)
+            self.detent_step_lbl.set_label(str(dstep))
+            self.detent_str_scale.set_value(dstr)
+            self.detent_str_lbl.set_label(str(dstr))
 
             self.meter.press_thr = pt
             self.meter.rel_thr = rt
             self.meter.deep_thr = dt
             self.meter.deep_enabled = bool(c.get("deep_enabled", False))
-            self.g_force.set_sensitive(is_host)
-            self.deep_exp.set_sensitive(is_host)
-            self.detent_exp.set_sensitive(is_host)
+            self.meter.queue_draw()
+            self._update_host_sensitivity(is_host)
 
             # GSettings
             sp = self.gs.get_double("speed")
             ss = self.gs.get_double("scroll-speed")
-            self.ptr_speed_scale.set_value(sp); self.ptr_speed_lbl.set_label(f"{sp:.2f}")
-            self.gnome_scroll_scale.set_value(ss); self.gnome_scroll_lbl.set_label(f"{ss:.2f}")
+            self.ptr_speed_scale.set_value(sp)
+            self.ptr_speed_lbl.set_label(f"{sp:.2f}")
+            self.gnome_scroll_scale.set_value(ss)
+            self.gnome_scroll_lbl.set_label(f"{ss:.2f}")
             self.nat_scroll_row.set_active(self.gs.get_boolean("natural-scroll"))
             self.tap_row.set_active(self.gs.get_boolean("tap-to-click"))
             self.tap_drag_row.set_active(self.gs.get_boolean("tap-and-drag"))
@@ -845,17 +1015,55 @@ class TrackpadWindow(Adw.ApplicationWindow):
             sl = float(self.env_vals.get("LIBINPUT_TOUCHPAD_SCROLL_SLIDER", "0.3125"))
             sc = float(self.env_vals.get("LIBINPUT_TOUCHPAD_SCROLL_SCALE", "0.25"))
             pf = int(self.env_vals.get("LIBINPUT_PALM_FIRM", "15"))
-            self.scroll_slider_scale.set_value(sl); self.scroll_slider_lbl.set_label(f"{sl:.4f}")
-            self.scroll_scale_scale.set_value(sc); self.scroll_scale_lbl.set_label(f"{sc:.3f}")
+            self.scroll_slider_scale.set_value(sl)
+            self.scroll_slider_lbl.set_label(f"{sl:.4f}")
+            self.scroll_scale_scale.set_value(sc)
+            self.scroll_scale_lbl.set_label(f"{sc:.3f}")
             self.ptr_curve_row.set_selected(1 if self.env_vals.get("LIBINPUT_TOUCHPAD_ACCEL") == "adaptive" else 0)
             self.mac_palm_row.set_selected(0 if self.env_vals.get("LIBINPUT_TOUCHPAD_PALM") == "stock" else 1)
-            self.palm_firm_scale.set_value(pf); self.palm_firm_lbl.set_label(str(pf))
+            self.palm_firm_scale.set_value(pf)
+            self.palm_firm_lbl.set_label(str(pf))
 
             self._refresh_inspector_labels()
             self._refresh_saved_presets_ui()
         finally:
             self._sync_depth -= 1
 
+    def _update_host_sensitivity(self, is_host: bool) -> None:
+        self.host_hint_banner.set_visible(not is_host)
+        self.g_force.set_sensitive(is_host)
+        self.g_stages.set_sensitive(is_host)
+        if not is_host:
+            self.telem_label.set_label(
+                "Firmware mode active. Enable Host Mode to stream live sensor pressure."
+            )
+        elif self._latest_telem:
+            self._render_telem_label(self._latest_telem)
+        else:
+            self.telem_label.set_label(
+                "Host Mode active. Touch the trackpad to stream live sensor pressure."
+            )
+
+    def _refresh_inspector_labels(self) -> None:
+        lv = self.live
+        mb = lv.get("mode_byte")
+        self.insp_rows["mode"].set_subtitle(
+            "0x01 (Host Force Touch)" if mb == 1 else ("0x00 (Firmware Click)" if mb == 0 else "Unknown")
+        )
+        self.insp_rows["daemon"].set_subtitle("active (running)" if lv.get("daemon_active") else "inactive")
+        self.insp_rows["click_str"].set_subtitle(str(lv.get("click_strength", "?")))
+        f22 = lv.get("fw_press") or {}
+        tones_s = ", ".join(f"{t.get('amp', 0)}" for t in f22.get("tones", []))
+        self.insp_rows["fw22"].set_subtitle(
+            f"strength={f22.get('strength', '?')} softness={f22.get('softness', '?')} tones=[{tones_s}]"
+        )
+        f23 = lv.get("fw_release") or {}
+        self.insp_rows["fw23"].set_subtitle(
+            f"strength={f23.get('strength', '?')} softness={f23.get('softness', '?')}"
+        )
+        self.insp_rows["libinput"].set_subtitle(str(lv.get("libinput", "unknown")))
+
+    # ------------------------------------------------------------------ Saved Presets
     def _snapshot_current_state(self) -> dict:
         gs_snap = {
             "speed": round(self.gs.get_double("speed"), 3),
@@ -888,39 +1096,53 @@ class TrackpadWindow(Adw.ApplicationWindow):
         return False
 
     def _refresh_saved_presets_ui(self) -> None:
+        # Block notify::selected while updating the model/selection so GObject
+        # notify thaw can never re-enter _on_saved_preset_selected and freeze the UI.
         self._sync_depth += 1
+        self.saved_preset_row.handler_block(self._saved_preset_handler_id)
         try:
             presets = self.preset_store["presets"]
             self.preset_names = sorted(presets.keys(), key=lambda s: s.casefold())
             has_any = len(self.preset_names) > 0
+            model_changed = self.preset_names != self._model_preset_names
+
             if has_any:
-                self.saved_preset_row.set_model(Gtk.StringList.new(self.preset_names))
+                if model_changed:
+                    self.saved_preset_row.set_model(Gtk.StringList.new(self.preset_names))
+                    self._model_preset_names = list(self.preset_names)
                 self.saved_preset_row.set_sensitive(True)
                 if self.active_preset in self.preset_names:
-                    idx = self.preset_names.index(self.active_preset)
-                    self.saved_preset_row.set_selected(idx)
+                    target_idx = self.preset_names.index(self.active_preset)
+                    if self.saved_preset_row.get_selected() != target_idx:
+                        self.saved_preset_row.set_selected(target_idx)
                 else:
                     self.active_preset = None
-                    self.saved_preset_row.set_selected(Gtk.INVALID_LIST_POSITION)
-                mod = " (modified)" if self._is_active_preset_modified() else ""
+                    if self.saved_preset_row.get_selected() != Gtk.INVALID_LIST_POSITION:
+                        self.saved_preset_row.set_selected(Gtk.INVALID_LIST_POSITION)
+
+                modified = self._is_active_preset_modified()
+                self.modified_chip.set_visible(bool(self.active_preset and modified))
                 count = len(self.preset_names)
                 noun = "preset" if count == 1 else "presets"
-                if self.active_preset:
-                    self.saved_preset_row.set_subtitle(f"{count} saved {noun}{mod}")
-                else:
-                    self.saved_preset_row.set_subtitle(f"{count} saved {noun} (select to switch)")
+                self.saved_preset_row.set_subtitle(
+                    f"{count} saved {noun}" if self.active_preset else f"{count} saved {noun} (select to switch)"
+                )
             else:
                 self.active_preset = None
-                self.saved_preset_row.set_model(Gtk.StringList.new(["No saved presets"]))
+                self.modified_chip.set_visible(False)
+                if model_changed or self._model_preset_names != []:
+                    self.saved_preset_row.set_model(Gtk.StringList.new(["No saved presets"]))
+                    self._model_preset_names = []
                 self.saved_preset_row.set_selected(0)
                 self.saved_preset_row.set_sensitive(False)
-                self.saved_preset_row.set_subtitle("No saved presets yet. Use Save As to store current settings.")
+                self.saved_preset_row.set_subtitle("Store haptics, thresholds, pointer, and scroll profiles")
 
             has_sel = self.active_preset is not None and self.active_preset in presets
             self.btn_update_preset.set_sensitive(has_sel)
             self.btn_rename_preset.set_sensitive(has_sel)
             self.btn_delete_preset.set_sensitive(has_sel)
         finally:
+            self.saved_preset_row.handler_unblock(self._saved_preset_handler_id)
             self._sync_depth -= 1
 
     def _mark_preset_modified(self) -> None:
@@ -948,7 +1170,7 @@ class TrackpadWindow(Adw.ApplicationWindow):
                 return
             name = entry.get_text().strip()
             if not name:
-                self.status_badge.set_label("Name cannot be empty")
+                self._set_status("Name cannot be empty", "err")
                 return
             on_confirm(name)
 
@@ -957,13 +1179,12 @@ class TrackpadWindow(Adw.ApplicationWindow):
 
     def _on_save_preset_as_clicked(self, _btn) -> None:
         if not self.cfg:
-            self.status_badge.set_label("Helper offline")
+            self._set_status("Helper offline", "err")
             return
-        initial = self.active_preset or ""
         self._prompt_preset_name(
             "Save Preset",
             "Store current haptics, force thresholds, pointer, and scroll settings.",
-            initial,
+            self.active_preset or "",
             "Save",
             self._save_preset_named,
         )
@@ -975,16 +1196,16 @@ class TrackpadWindow(Adw.ApplicationWindow):
         try:
             write_user_presets(self.preset_store)
         except OSError as err:
-            self.status_badge.set_label(f"Save err: {str(err)[:22]}")
+            self._set_status(f"Save err: {str(err)[:22]}", "err")
             return
         self._refresh_saved_presets_ui()
-        self.status_badge.set_label(f"Saved '{name}'")
+        self._set_status(f"Saved '{name}'", "ok")
 
     def _on_update_preset_clicked(self, _btn) -> None:
         if not self.active_preset or not self.cfg:
             return
         self._save_preset_named(self.active_preset)
-        self.status_badge.set_label(f"Updated '{self.active_preset}'")
+        self._set_status(f"Updated '{self.active_preset}'", "ok")
 
     def _on_rename_preset_clicked(self, _btn) -> None:
         old = self.active_preset
@@ -1001,10 +1222,10 @@ class TrackpadWindow(Adw.ApplicationWindow):
             try:
                 write_user_presets(self.preset_store)
             except OSError as err:
-                self.status_badge.set_label(f"Err: {str(err)[:26]}")
+                self._set_status(f"Err: {str(err)[:26]}", "err")
                 return
             self._refresh_saved_presets_ui()
-            self.status_badge.set_label(f"Renamed '{new_name}'")
+            self._set_status(f"Renamed '{new_name}'", "ok")
 
         self._prompt_preset_name(
             "Rename Preset",
@@ -1039,10 +1260,10 @@ class TrackpadWindow(Adw.ApplicationWindow):
             try:
                 write_user_presets(self.preset_store)
             except OSError as err:
-                self.status_badge.set_label(f"Err: {str(err)[:26]}")
+                self._set_status(f"Err: {str(err)[:26]}", "err")
                 return
             self._refresh_saved_presets_ui()
-            self.status_badge.set_label(f"Deleted '{name}'")
+            self._set_status(f"Deleted '{name}'", "ok")
 
         dlg.connect("response", on_response)
         dlg.present(self)
@@ -1054,6 +1275,8 @@ class TrackpadWindow(Adw.ApplicationWindow):
         if idx == Gtk.INVALID_LIST_POSITION or idx >= len(self.preset_names):
             return
         name = self.preset_names[idx]
+        if name == self.active_preset:
+            return
         entry = self.preset_store["presets"].get(name)
         if not isinstance(entry, dict):
             return
@@ -1077,14 +1300,21 @@ class TrackpadWindow(Adw.ApplicationWindow):
                 self.cfg = json.loads(json.dumps(haptics))
             if isinstance(gs_snap, dict):
                 if "speed" in gs_snap:
-                    self.gs.set_double("speed", float(gs_snap["speed"]))
+                    val = float(gs_snap["speed"])
+                    if abs(self.gs.get_double("speed") - val) > 1e-4:
+                        self.gs.set_double("speed", val)
                 if "scroll-speed" in gs_snap:
-                    self.gs.set_double("scroll-speed", float(gs_snap["scroll-speed"]))
+                    val = float(gs_snap["scroll-speed"])
+                    if abs(self.gs.get_double("scroll-speed") - val) > 1e-4:
+                        self.gs.set_double("scroll-speed", val)
                 for bk in ("natural-scroll", "tap-to-click", "tap-and-drag", "disable-while-typing"):
                     if bk in gs_snap:
-                        self.gs.set_boolean(bk, bool(gs_snap[bk]))
-                if gs_snap.get("click-method") in ("fingers", "areas"):
-                    self.gs.set_string("click-method", gs_snap["click-method"])
+                        bv = bool(gs_snap[bk])
+                        if self.gs.get_boolean(bk) != bv:
+                            self.gs.set_boolean(bk, bv)
+                cm = gs_snap.get("click-method")
+                if cm in ("fingers", "areas") and self.gs.get_string("click-method") != cm:
+                    self.gs.set_string("click-method", cm)
             if isinstance(env_snap, dict):
                 before = {k: self.env_vals[k] for k in ENV_KEYS if k in self.env_vals}
                 new_env = dict(self.env_vals)
@@ -1105,30 +1335,18 @@ class TrackpadWindow(Adw.ApplicationWindow):
         if env_changed:
             self.banner.set_revealed(True)
         self._schedule_apply()
-        self.status_badge.set_label(f"Loaded '{name}'")
-
-    def _refresh_inspector_labels(self) -> None:
-        lv = self.live
-        mb = lv.get("mode_byte")
-        self.insp_rows["mode"].set_subtitle("0x01 (Host Force Touch)" if mb == 1 else ("0x00 (Firmware Click)" if mb == 0 else "Unknown"))
-        self.insp_rows["daemon"].set_subtitle("active (running)" if lv.get("daemon_active") else "inactive")
-        self.insp_rows["click_str"].set_subtitle(str(lv.get("click_strength", "?")))
-        f22 = lv.get("fw_press") or {}
-        tones_s = ", ".join(f"{t.get('amp',0)}" for t in f22.get("tones", []))
-        self.insp_rows["fw22"].set_subtitle(f"strength={f22.get('strength','?')} softness={f22.get('softness','?')} tone_amps=[{tones_s}]")
-        f23 = lv.get("fw_release") or {}
-        self.insp_rows["fw23"].set_subtitle(f"strength={f23.get('strength','?')} softness={f23.get('softness','?')}")
-        self.insp_rows["libinput"].set_subtitle(str(lv.get("libinput", "unknown")))
+        self._set_status(f"Loaded '{name}'", "ok")
 
     # ------------------------------------------------------------------ Callbacks
-    def _on_mode_changed(self, _row, _pspec) -> None:
+    def _on_mode_changed(self, _toggle, _pspec) -> None:
         if self._syncing:
             return
-        is_host = self.mode_row.get_selected() == 0
-        self.cfg["mode"] = "host" if is_host else "firmware"
-        self.g_force.set_sensitive(is_host)
-        self.deep_exp.set_sensitive(is_host)
-        self.detent_exp.set_sensitive(is_host)
+        active = self.mode_toggle.get_active_name()
+        if active not in ("host", "firmware"):
+            return
+        is_host = active == "host"
+        self.cfg["mode"] = active
+        self._update_host_sensitivity(is_host)
         self._schedule_apply()
         self._mark_preset_modified()
 
@@ -1264,7 +1482,7 @@ class TrackpadWindow(Adw.ApplicationWindow):
         self.rel_thr_lbl.set_label(str(rt))
         self.alpha_lbl.set_label(f"{alpha:.2f}")
         self.cooldown_lbl.set_label(str(cd))
-        self.motion_lbl.set_label(f"{ms:.1f}×")
+        self.motion_lbl.set_label(f"{ms:.1f}x")
         self.deep_thr_lbl.set_label(str(dt))
         self.deep_str_lbl.set_label(str(ds))
         self.detent_step_lbl.set_label(str(dstep))
@@ -1350,7 +1568,7 @@ class TrackpadWindow(Adw.ApplicationWindow):
 
     def _on_restore_backup(self, _btn) -> None:
         if not BACKUP_DIR.exists():
-            self.status_badge.set_label("Backup missing")
+            self._set_status("Backup missing", "err")
             return
         dconf = BACKUP_DIR / "dconf-touchpad.ini"
         if dconf.exists():
@@ -1440,8 +1658,18 @@ class TrackpadWindow(Adw.ApplicationWindow):
 
     def _set_telem_idle(self) -> bool:
         if not self._telem_stop and self.cfg.get("mode") != "host":
-            self.telem_label.set_label("Firmware mode active. Switch to Host Force Touch for real-time sensor stream.")
+            self.telem_label.set_label(
+                "Firmware mode active. Enable Host Mode to stream live sensor pressure."
+            )
         return False
+
+    def _render_telem_label(self, d: dict) -> None:
+        state = "DEEP CLICK" if d.get("deep") else ("CLICKED" if d.get("btn") else "Idle")
+        self.telem_label.set_label(
+            f"{state}  |  Raw {d.get('raw', 0)}  Filt {d.get('filt', 0)}  "
+            f"Thr {d.get('thr', 0)}  |  {d.get('fingers', 0)} fingers  "
+            f"{d.get('speed', 0)} mm/s  Major {d.get('major', 0)}  Palms {d.get('palm', 0)}"
+        )
 
     def _apply_telem(self) -> bool:
         self._telem_pending = False
@@ -1449,12 +1677,8 @@ class TrackpadWindow(Adw.ApplicationWindow):
         if self._telem_stop or not d:
             return False
         self.meter.update_state(d)
-        state = "DEEP CLICK" if d.get("deep") else ("CLICKED" if d.get("btn") else "Idle")
-        self.telem_label.set_label(
-            f"State: {state}  |  Raw: {d.get('raw',0)}  Filt: {d.get('filt',0)}  "
-            f"Eff Thr: {d.get('thr',0)}  |  Fingers: {d.get('fingers',0)}  "
-            f"Speed: {d.get('speed',0)} mm/s  Major: {d.get('major',0)}  Palms ignored: {d.get('palm',0)}"
-        )
+        if self.cfg.get("mode") == "host":
+            self._render_telem_label(d)
         return False
 
 
@@ -1463,6 +1687,13 @@ class App(Adw.Application):
         super().__init__(application_id="org.aurora.Trackpad")
 
     def do_activate(self) -> None:
+        provider = Gtk.CssProvider()
+        provider.load_from_string(CSS)
+        display = Gdk.Display.get_default()
+        if display is not None:
+            Gtk.StyleContext.add_provider_for_display(
+                display, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
+            )
         win = self.props.active_window or TrackpadWindow(self)
         win.present()
 
