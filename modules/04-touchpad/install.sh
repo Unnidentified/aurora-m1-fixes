@@ -31,7 +31,7 @@ if [ -f "$BACKUP_DIR/04-touchpad/macos-scroll-scale.txt" ]; then
 fi
 
 echo "==> Compiling & installing Force Touch daemon + haptic helpers"
-gcc -O2 -Wall -Wextra -Werror "$repo_dir/modules/04-touchpad/aurora-force-touchd.c" \
+gcc -O2 -Wall -Wextra -Werror -pthread "$repo_dir/modules/04-touchpad/aurora-force-touchd.c" \
   -lm -o /tmp/aurora-force-touchd
 sudo install -m755 /tmp/aurora-force-touchd /usr/local/bin/aurora-force-touchd
 rm -f /tmp/aurora-force-touchd
