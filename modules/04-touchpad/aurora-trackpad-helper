@@ -1,84 +1,517 @@
-#!/usr/bin/python3 -I
-# SPDX-License-Identifier: GPL-2.0-only
-"""Privileged helper for live and persistent Apple MTP trackpad click_strength."""
-
+#!/usr/bin/python3
+"""Root helper for Aurora M1 Pro Apple SPI Trackpad haptics & Force Touch daemon."""
+import base64
+import fcntl
+import glob
+import json
 import os
-from pathlib import Path
 import subprocess
 import sys
-import tempfile
+from pathlib import Path
 
 DRIVERS = Path("/sys/bus/hid/drivers/hid-apple-mtp-haptic")
-UDEV_RULE = Path("/etc/udev/rules.d/99-apple-trackpad-haptics.rules")
+UDEV_HAPTIC_RULE = Path("/etc/udev/rules.d/99-apple-trackpad-haptics.rules")
+CONFIG_DIR = Path("/etc/aurora-trackpad")
+CONFIG_JSON = CONFIG_DIR / "config.json"
+FORCE_CONF = CONFIG_DIR / "force-touch.conf"
+SERVICE_NAME = "aurora-force-touch.service"
+
+# Actuator_10 (ProductID 834) canonical defaults
+DEF_TONES = [
+    {"type": 3, "amp": 0, "delay": 0x22, "dur": 0x48, "freq": 0x49},
+    {"type": 1, "amp": 0, "delay": 0x60, "dur": 0x17, "freq": 0x2d},
+    {"type": 3, "amp": 0, "delay": 0x18, "dur": 0x32, "freq": 0x1e},
+]
+
+DEFAULT_CONFIG = {
+    "mode": "host",
+    "press_strength": 6,
+    "release_strength": 3,
+    "press_softness": 168,
+    "release_softness": 144,
+    "release_enabled": True,
+    "tone_preset": "off",
+    "tones": DEF_TONES,
+    "press_threshold": 105,
+    "release_threshold": 64,
+    "filter_alpha": 0.75,
+    "cooldown_ms": 25,
+    "motion_suppression": True,
+    "motion_boost_scale": 1.0,
+    "palm_filter": True,
+    "palm_major_max": 1600,
+    "deep_enabled": False,
+    "deep_threshold": 480,
+    "deep_release_threshold": 340,
+    "deep_emit_key": True,
+    "deep_strength": 12,
+    "deep_softness": 168,
+    "deep_tone_mul": 0.0,
+    "detents_enabled": False,
+    "detent_step": 120,
+    "detent_strength": 14,
+}
 
 
-def validate_pair(press_s: str, release_s: str) -> tuple[int, int]:
-    press = int(press_s, 10)
-    release = int(release_s, 10)
-    if not (0 <= press <= 255 and 0 <= release <= 255):
-        raise ValueError("Values must be between 0 and 255")
-    if (press == 0) != (release == 0):
-        raise ValueError("Use 0 0 for firmware default, or two values in 1..255")
-    return press, release
+def HIDIOCGFEATURE(length: int) -> int:
+    return (3 << 30) | (length << 16) | (0x48 << 8) | 0x07
 
 
-def find_nodes() -> list[Path]:
-    return sorted(DRIVERS.glob("*/click_strength"))
+def HIDIOCSFEATURE(length: int) -> int:
+    return (3 << 30) | (length << 16) | (0x48 << 8) | 0x06
 
 
-def write_live(press: int, release: int) -> str:
-    nodes = find_nodes()
-    if not nodes:
-        raise FileNotFoundError("No hid-apple-mtp-haptic click_strength node found")
-    payload = f"{press},{release}"
-    for node in nodes:
-        node.write_text(payload + "\n", encoding="utf-8")
-    return nodes[0].read_text(encoding="utf-8").strip()
+def find_devices() -> list[Path]:
+    devs = []
+    if not DRIVERS.exists():
+        return devs
+    for entry in sorted(DRIVERS.iterdir()):
+        if (entry / "click_strength").exists():
+            devs.append(entry / "click_strength")
+    return devs
 
 
-def write_rule(press: int, release: int) -> None:
+def find_actuator_hidraw() -> str | None:
+    for uev in sorted(glob.glob("/sys/class/hidraw/hidraw*/device/uevent")):
+        try:
+            txt = Path(uev).read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            continue
+        if "HID_NAME=Apple SPI Actuator" in txt and "05AC" in txt and "0342" in txt:
+            name = uev.split("/")[4]
+            return f"/dev/{name}"
+    return None
+
+
+def hid_get_feature(fd: int, report_id: int) -> bytes | None:
+    buf = bytearray(64)
+    buf[0] = report_id
+    try:
+        n = fcntl.ioctl(fd, HIDIOCGFEATURE(len(buf)), buf)
+        return bytes(buf[:n])
+    except OSError:
+        return None
+
+
+def hid_set_feature(fd: int, payload: bytes) -> bool:
+    buf = bytearray(payload)
+    try:
+        fcntl.ioctl(fd, HIDIOCSFEATURE(len(buf)), buf)
+        return True
+    except OSError:
+        return False
+
+
+def clamp_int(val, lo: int, hi: int, default: int) -> int:
+    try:
+        v = int(round(float(val)))
+    except (TypeError, ValueError):
+        return default
+    return max(lo, min(hi, v))
+
+
+def clamp_flt(val, lo: float, hi: float, default: float) -> float:
+    try:
+        v = float(val)
+    except (TypeError, ValueError):
+        return default
+    return max(lo, min(hi, v))
+
+
+def merge_config(raw: dict | None) -> dict:
+    cfg = json.loads(json.dumps(DEFAULT_CONFIG))
+    if not isinstance(raw, dict):
+        return cfg
+
+    if raw.get("mode") in ("host", "firmware"):
+        cfg["mode"] = raw["mode"]
+    cfg["press_strength"] = clamp_int(raw.get("press_strength"), 0, 255, cfg["press_strength"])
+    cfg["release_strength"] = clamp_int(raw.get("release_strength"), 0, 255, cfg["release_strength"])
+    cfg["press_softness"] = clamp_int(raw.get("press_softness"), 1, 255, cfg["press_softness"])
+    cfg["release_softness"] = clamp_int(raw.get("release_softness"), 1, 255, cfg["release_softness"])
+    cfg["release_enabled"] = bool(raw.get("release_enabled", cfg["release_enabled"]))
+    if raw.get("tone_preset") in ("off", "subtle", "medium", "firm", "custom"):
+        cfg["tone_preset"] = raw["tone_preset"]
+
+    tones = raw.get("tones")
+    if isinstance(tones, list) and len(tones) == 3:
+        clean_tones = []
+        for idx, t in enumerate(tones):
+            d = DEF_TONES[idx]
+            if not isinstance(t, dict):
+                clean_tones.append(dict(d))
+                continue
+            clean_tones.append({
+                "type": clamp_int(t.get("type"), 1, 3, d["type"]),
+                "amp": clamp_int(t.get("amp"), 0, 64, d["amp"]),
+                "delay": clamp_int(t.get("delay"), 0, 255, d["delay"]),
+                "dur": clamp_int(t.get("dur"), 1, 255, d["dur"]),
+                "freq": clamp_int(t.get("freq"), 1, 255, d["freq"]),
+            })
+        cfg["tones"] = clean_tones
+
+    cfg["press_threshold"] = clamp_int(raw.get("press_threshold"), 25, 1200, cfg["press_threshold"])
+    cfg["release_threshold"] = clamp_int(raw.get("release_threshold"), 10, 1100, cfg["release_threshold"])
+    if cfg["release_threshold"] >= cfg["press_threshold"]:
+        cfg["release_threshold"] = max(10, cfg["press_threshold"] - 10)
+    cfg["filter_alpha"] = round(clamp_flt(raw.get("filter_alpha"), 0.15, 1.0, cfg["filter_alpha"]), 3)
+    cfg["cooldown_ms"] = clamp_int(raw.get("cooldown_ms"), 0, 300, cfg["cooldown_ms"])
+    cfg["motion_suppression"] = bool(raw.get("motion_suppression", cfg["motion_suppression"]))
+    cfg["motion_boost_scale"] = round(clamp_flt(raw.get("motion_boost_scale"), 0.0, 2.5, cfg["motion_boost_scale"]), 2)
+    cfg["palm_filter"] = bool(raw.get("palm_filter", cfg["palm_filter"]))
+    cfg["palm_major_max"] = clamp_int(raw.get("palm_major_max"), 400, 5000, cfg["palm_major_max"])
+
+    cfg["deep_enabled"] = bool(raw.get("deep_enabled", cfg["deep_enabled"]))
+    cfg["deep_threshold"] = clamp_int(raw.get("deep_threshold"), 150, 3000, cfg["deep_threshold"])
+    if cfg["deep_threshold"] <= cfg["press_threshold"] + 40:
+        cfg["deep_threshold"] = cfg["press_threshold"] + 60
+    cfg["deep_release_threshold"] = clamp_int(raw.get("deep_release_threshold"), 80, 2800, cfg["deep_release_threshold"])
+    if cfg["deep_release_threshold"] >= cfg["deep_threshold"]:
+        cfg["deep_release_threshold"] = max(cfg["press_threshold"], cfg["deep_threshold"] - 40)
+    cfg["deep_emit_key"] = bool(raw.get("deep_emit_key", cfg["deep_emit_key"]))
+    cfg["deep_strength"] = clamp_int(raw.get("deep_strength"), 0, 255, cfg["deep_strength"])
+    cfg["deep_softness"] = clamp_int(raw.get("deep_softness"), 1, 255, cfg["deep_softness"])
+    cfg["deep_tone_mul"] = round(clamp_flt(raw.get("deep_tone_mul"), 0.0, 2.0, cfg["deep_tone_mul"]), 2)
+
+    cfg["detents_enabled"] = bool(raw.get("detents_enabled", cfg["detents_enabled"]))
+    cfg["detent_step"] = clamp_int(raw.get("detent_step"), 40, 600, cfg["detent_step"])
+    cfg["detent_strength"] = clamp_int(raw.get("detent_strength"), 0, 255, cfg["detent_strength"])
+    return cfg
+
+
+def write_config_files(cfg: dict) -> None:
+    CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+    CONFIG_JSON.write_text(json.dumps(cfg, indent=2) + "\n", encoding="utf-8")
+
+    lines = [
+        "# Generated by aurora-trackpad-helper; consumed by aurora-force-touchd.",
+        f"press_threshold={cfg['press_threshold']}",
+        f"release_threshold={cfg['release_threshold']}",
+        f"filter_alpha={cfg['filter_alpha']}",
+        f"cooldown_ms={cfg['cooldown_ms']}",
+        f"motion_suppression={1 if cfg['motion_suppression'] else 0}",
+        f"motion_boost_scale={cfg['motion_boost_scale']}",
+        f"palm_filter={1 if cfg['palm_filter'] else 0}",
+        f"palm_major_max={cfg['palm_major_max']}",
+        f"deep_enabled={1 if cfg['deep_enabled'] else 0}",
+        f"deep_threshold={cfg['deep_threshold']}",
+        f"deep_release_threshold={cfg['deep_release_threshold']}",
+        f"deep_emit_key={1 if cfg['deep_emit_key'] else 0}",
+        f"detents_enabled={1 if cfg['detents_enabled'] else 0}",
+        f"detent_step={cfg['detent_step']}",
+        f"press_strength={cfg['press_strength']}",
+        f"press_softness={cfg['press_softness']}",
+        f"release_enabled={1 if cfg['release_enabled'] else 0}",
+        f"release_strength={cfg['release_strength']}",
+        f"release_softness={cfg['release_softness']}",
+        f"deep_strength={cfg['deep_strength']}",
+        f"deep_softness={cfg['deep_softness']}",
+        f"deep_tone_mul={cfg['deep_tone_mul']}",
+        f"detent_strength={cfg['detent_strength']}",
+    ]
+    for idx, t in enumerate(cfg["tones"]):
+        lines.extend([
+            f"tone{idx}_type={t['type']}",
+            f"tone{idx}_amp={t['amp']}",
+            f"tone{idx}_delay={t['delay']}",
+            f"tone{idx}_dur={t['dur']}",
+            f"tone{idx}_freq={t['freq']}",
+        ])
+    FORCE_CONF.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def write_sysfs_click_strength(press: int, release: int) -> None:
+    devs = find_devices()
+    if not devs:
+        return
+    p = max(0, min(255, press))
+    r = max(0, min(255, release))
+    if (p == 0) != (r == 0):
+        # click_strength requires both non-zero or both 0
+        p = max(1, p)
+        r = max(1, r)
+    val = f"{p},{r}\n"
+    for d in devs:
+        try:
+            d.write_text(val, encoding="utf-8")
+        except OSError:
+            pass
+
+
+def write_udev_rule(press: int, release: int) -> None:
+    p = max(0, min(255, press))
+    r = max(0, min(255, release))
+    if (p == 0) != (r == 0):
+        p = max(1, p)
+        r = max(1, r)
     content = (
         "# Set Apple MTP trackpad firmware click strength (press,release; Apple default 35,19).\n"
-        'ACTION=="add|change|bind", SUBSYSTEM=="hid", DRIVER=="hid-apple-mtp-haptic", '
-        f'TEST=="click_strength", ATTR{{click_strength}}="{press},{release}"\n'
+        f'ACTION=="add|change|bind", SUBSYSTEM=="hid", DRIVER=="hid-apple-mtp-haptic", '
+        f'TEST=="click_strength", ATTR{{click_strength}}="{p},{r}"\n'
     )
-    UDEV_RULE.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile(
-        mode="w", encoding="utf-8", dir=UDEV_RULE.parent, delete=False
-    ) as tmp:
-        tmp_path = Path(tmp.name)
+    UDEV_HAPTIC_RULE.write_text(content, encoding="utf-8")
+
+
+def apply_firmware_waveforms(cfg: dict) -> None:
+    hdev = find_actuator_hidraw()
+    if not hdev:
+        return
+    fd = os.open(hdev, os.O_RDWR)
+    try:
+        # Ensure device-controlled mode
+        hid_set_feature(fd, bytes([0x21, 0x00]))
+
+        # Press waveform 0x22: [0x22, ver=1, strength, softness, 3x tones(5B)]
+        p_str = max(1, min(255, cfg["press_strength"] or 35))
+        p_soft = max(1, min(255, cfg["press_softness"]))
+        wf22 = bytearray([0x22, 0x01, p_str, p_soft])
+        for t in cfg["tones"]:
+            wf22.extend([t["type"], t["amp"], t["delay"], t["dur"], t["freq"]])
+        hid_set_feature(fd, bytes(wf22))
+
+        # Release waveform 0x23: [0x23, ver=1, strength, softness]
+        # Firmware requires >=1 strength in 0x23; min audible floor 1 when release disabled
+        r_str = cfg["release_strength"] if cfg["release_enabled"] else 1
+        r_str = max(1, min(255, r_str or 19))
+        r_soft = max(1, min(255, cfg["release_softness"]))
+        hid_set_feature(fd, bytes([0x23, 0x01, r_str, r_soft]))
+    finally:
+        os.close(fd)
+
+    # Mirror strength into sysfs click_strength so kernel/udev agrees
+    p_sys = max(1, min(255, cfg["press_strength"] or 35))
+    r_sys = max(1, min(255, (cfg["release_strength"] if cfg["release_enabled"] else 1) or 19))
+    write_sysfs_click_strength(p_sys, r_sys)
+
+
+def service_active() -> bool:
+    r = subprocess.run(["systemctl", "is-active", "--quiet", SERVICE_NAME], check=False)
+    return r.returncode == 0
+
+
+def libinput_curve_status() -> str:
+    try:
+        out = subprocess.check_output(["ldconfig", "-p"], text=True)
+        path = None
+        for ln in out.splitlines():
+            if "libinput.so.10 " in ln:
+                path = ln.split()[-1]
+                break
+        if not path:
+            return "unknown"
+        real = Path(os.path.realpath(path)).read_bytes()
+        if b"LIBINPUT_TOUCHPAD_SCROLL_CURVE" in real:
+            return "product834"
+        if b"LIBINPUT_TOUCHPAD_ACCEL" in real:
+            return "maccurves"
+        return "stock"
+    except Exception:
+        return "unknown"
+
+
+def cmd_get_all() -> int:
+    saved = None
+    if CONFIG_JSON.exists():
         try:
-            tmp.write(content)
-            tmp.flush()
-            os.fchmod(tmp.fileno(), 0o644)
-            os.fsync(tmp.fileno())
-        except BaseException:
-            tmp_path.unlink(missing_ok=True)
-            raise
-    os.replace(tmp_path, UDEV_RULE)
-    subprocess.run(["udevadm", "control", "--reload-rules"], check=True)
+            saved = json.loads(CONFIG_JSON.read_text(encoding="utf-8"))
+        except Exception:
+            saved = None
+    cfg = merge_config(saved)
+
+    mode_byte = None
+    fw_press = None
+    fw_release = None
+    hdev = find_actuator_hidraw()
+    if hdev:
+        fd = os.open(hdev, os.O_RDWR)
+        try:
+            r21 = hid_get_feature(fd, 0x21)
+            if r21 and len(r21) >= 2:
+                mode_byte = r21[1]
+            r22 = hid_get_feature(fd, 0x22)
+            if r22 and len(r22) >= 4:
+                tones = []
+                for off in range(4, len(r22) - 4, 5):
+                    tones.append({
+                        "type": r22[off],
+                        "amp": r22[off + 1],
+                        "delay": r22[off + 2],
+                        "dur": r22[off + 3],
+                        "freq": r22[off + 4],
+                    })
+                fw_press = {"strength": r22[2], "softness": r22[3], "tones": tones}
+            r23 = hid_get_feature(fd, 0x23)
+            if r23 and len(r23) >= 4:
+                fw_release = {"strength": r23[2], "softness": r23[3]}
+        finally:
+            os.close(fd)
+
+    devs = find_devices()
+    sys_cs = devs[0].read_text(encoding="utf-8").strip() if devs else "6,3"
+
+    payload = {
+        "config": cfg,
+        "live": {
+            "mode_byte": mode_byte,
+            "daemon_active": service_active(),
+            "click_strength": sys_cs,
+            "fw_press": fw_press,
+            "fw_release": fw_release,
+            "libinput": libinput_curve_status(),
+            "hidraw": hdev,
+        },
+    }
+    print(json.dumps(payload))
+    return 0
 
 
-def main(args: list[str]) -> int:
-    if args == ["get"]:
-        nodes = find_nodes()
-        if not nodes:
-            raise FileNotFoundError("No hid-apple-mtp-haptic click_strength node found")
-        print(nodes[0].read_text(encoding="utf-8").strip())
+def cmd_apply_cfg(cfg: dict) -> int:
+    write_config_files(cfg)
+    p_rule = cfg["press_strength"] or 35
+    r_rule = (cfg["release_strength"] if cfg["release_enabled"] else 1) or 19
+    write_udev_rule(p_rule, r_rule)
+
+    if cfg["mode"] == "host":
+        subprocess.run(["systemctl", "enable", SERVICE_NAME], check=False)
+        if service_active():
+            subprocess.run(["systemctl", "reload", SERVICE_NAME], check=True)
+        else:
+            subprocess.run(["systemctl", "start", SERVICE_NAME], check=True)
+    else:
+        if service_active():
+            subprocess.run(["systemctl", "stop", SERVICE_NAME], check=False)
+        subprocess.run(["systemctl", "disable", SERVICE_NAME], check=False)
+        apply_firmware_waveforms(cfg)
+    return 0
+
+
+def cmd_play(args: list[str]) -> int:
+    if len(args) < 1:
+        return 1
+    kind = args[0]
+    strength = clamp_int(args[1] if len(args) > 1 else 10, 0, 255, 10)
+    softness = clamp_int(args[2] if len(args) > 2 else 168, 1, 255, 168)
+    t0 = clamp_int(args[3] if len(args) > 3 else 0, 0, 64, 0)
+    t1 = clamp_int(args[4] if len(args) > 4 else 0, 0, 64, 0)
+    t2 = clamp_int(args[5] if len(args) > 5 else 0, 0, 64, 0)
+
+    hdev = find_actuator_hidraw()
+    if not hdev:
+        print("Apple SPI Actuator not found", file=sys.stderr)
+        return 1
+    if kind == "press":
+        msg = bytes([
+            0x53, 0x01, strength, softness,
+            0x03, t0, 0x22, 0x48, 0x49,
+            0x01, t1, 0x60, 0x17, 0x2d,
+            0x03, t2, 0x18, 0x32, 0x1e,
+        ])
+    elif kind == "release":
+        msg = bytes([0x53, 0x01, strength, softness])
+    elif kind == "tap":
+        msg = bytes([0x53, 0x01, strength, 144])
+    elif kind == "deep":
+        msg = bytes([
+            0x53, 0x01, strength, softness,
+            0x01, t0, 0x18, 0x18, 0x4f,
+            0x02, t1, 0x60, 0x0c, 0x25,
+        ])
+    elif kind == "detent":
+        msg = bytes([0x53, 0x01, 0x00, 0x90, 0x01, max(1, strength), 0x00, 0x73, 0xf0])
+    else:
+        return 1
+
+    fd = os.open(hdev, os.O_RDWR)
+    try:
+        os.write(fd, msg)
+    finally:
+        os.close(fd)
+    return 0
+
+
+def cmd_ensure_firmware_mode() -> int:
+    hdev = find_actuator_hidraw()
+    if hdev:
+        fd = os.open(hdev, os.O_RDWR)
+        try:
+            hid_set_feature(fd, bytes([0x21, 0x00]))
+        finally:
+            os.close(fd)
+    if CONFIG_JSON.exists():
+        try:
+            cfg = merge_config(json.loads(CONFIG_JSON.read_text(encoding="utf-8")))
+            if cfg["mode"] == "firmware":
+                apply_firmware_waveforms(cfg)
+        except Exception:
+            pass
+    return 0
+
+
+def cmd_restore_boot() -> int:
+    if not CONFIG_JSON.exists():
         return 0
-    if len(args) == 3 and args[0] in ("set", "persist"):
-        press, release = validate_pair(args[1], args[2])
-        actual = write_live(press, release)
-        if args[0] == "persist":
-            write_rule(press, release)
-        print(actual)
+    try:
+        cfg = merge_config(json.loads(CONFIG_JSON.read_text(encoding="utf-8")))
+    except Exception:
         return 0
-    raise ValueError("Usage: aurora-trackpad-helper {get | set <p> <r> | persist <p> <r>}")
+    if cfg["mode"] == "host":
+        if service_active():
+            subprocess.run(["systemctl", "kill", "-s", "USR1", SERVICE_NAME], check=False)
+        else:
+            subprocess.run(["systemctl", "start", SERVICE_NAME], check=False)
+    else:
+        apply_firmware_waveforms(cfg)
+    return 0
+
+
+def main(argv: list[str]) -> int:
+    if len(argv) < 2:
+        print(
+            "usage: aurora-trackpad-helper "
+            "{get|get-all|set P R|persist P R|apply-b64 B64|play KIND ...|restore-boot|ensure-firmware-mode}",
+            file=sys.stderr,
+        )
+        return 2
+
+    cmd = argv[1]
+    if cmd == "get-all":
+        return cmd_get_all()
+
+    if cmd == "apply-b64" and len(argv) == 3:
+        raw = json.loads(base64.b64decode(argv[2]).decode("utf-8"))
+        return cmd_apply_cfg(merge_config(raw))
+
+    if cmd == "play":
+        return cmd_play(argv[2:])
+
+    if cmd == "restore-boot":
+        return cmd_restore_boot()
+
+    if cmd == "ensure-firmware-mode":
+        return cmd_ensure_firmware_mode()
+
+    # Legacy click_strength compatibility
+    if cmd == "get":
+        devs = find_devices()
+        if not devs:
+            print("No Apple MTP haptic device found", file=sys.stderr)
+            return 1
+        print(devs[0].read_text(encoding="utf-8").strip())
+        return 0
+
+    if cmd in ("set", "persist") and len(argv) == 4:
+        press = clamp_int(argv[2], 0, 255, 6)
+        release = clamp_int(argv[3], 0, 255, 3)
+        if (press == 0) != (release == 0):
+            return 2
+        write_sysfs_click_strength(press, release)
+        if cmd == "persist":
+            write_udev_rule(press, release)
+        return 0
+
+    print("invalid arguments", file=sys.stderr)
+    return 2
 
 
 if __name__ == "__main__":
-    try:
-        raise SystemExit(main(sys.argv[1:]))
-    except (OSError, ValueError, subprocess.SubprocessError) as exc:
-        print(f"aurora-trackpad-helper: {exc}", file=sys.stderr)
-        raise SystemExit(1)
+    raise SystemExit(main(sys.argv))

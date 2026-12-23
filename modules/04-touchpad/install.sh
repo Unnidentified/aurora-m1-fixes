@@ -22,7 +22,7 @@ else
   echo "Maccurves cloned from upstream."
 fi
 
-(cd "$HOME/Projects/maccurves" && bash build.sh install)
+(cd "$repo_dir/modules/04-touchpad" && bash install-libinput.sh)
 
 if [ -f "$BACKUP_DIR/04-touchpad/macos-scroll-scale.txt" ]; then
   sudo mkdir -p /etc/libinput
@@ -30,14 +30,33 @@ if [ -f "$BACKUP_DIR/04-touchpad/macos-scroll-scale.txt" ]; then
     /etc/libinput/macos-scroll-scale
 fi
 
+echo "==> Compiling & installing Force Touch daemon + haptic helpers"
+gcc -O2 -Wall -Wextra -Werror "$repo_dir/modules/04-touchpad/aurora-force-touchd.c" \
+  -lm -o /tmp/aurora-force-touchd
+sudo install -m755 /tmp/aurora-force-touchd /usr/local/bin/aurora-force-touchd
+rm -f /tmp/aurora-force-touchd
+
 sudo install -m755 "$repo_dir/modules/04-touchpad/aurora-trackpad-helper" \
   /usr/local/bin/aurora-trackpad-helper
 sudo install -m755 "$repo_dir/modules/04-touchpad/aurora-trackpad" \
   /usr/local/bin/aurora-trackpad
+sudo install -m755 "$repo_dir/modules/04-touchpad/aurora-trackpad-sleep" \
+  /usr/lib/systemd/system-sleep/aurora-trackpad
+sudo install -m644 "$repo_dir/modules/04-touchpad/aurora-force-touch.service" \
+  /etc/systemd/system/aurora-force-touch.service
+sudo install -m644 "$repo_dir/modules/04-touchpad/aurora-trackpad-boot.service" \
+  /etc/systemd/system/aurora-trackpad-boot.service
+sudo install -m644 "$repo_dir/modules/04-touchpad/99-aurora-force-touch.rules" \
+  /etc/udev/rules.d/99-aurora-force-touch.rules
+sudo mkdir -p /etc/libinput
+sudo install -m644 "$repo_dir/modules/04-touchpad/aurora-trackpad.quirks" \
+  /etc/libinput/local-overrides.quirks
 sudo install -m644 "$repo_dir/modules/04-touchpad/org.aurora.trackpad.policy" \
   /usr/share/polkit-1/actions/org.aurora.trackpad.policy
 sudo install -m644 "$repo_dir/modules/04-touchpad/org.aurora.Trackpad.desktop" \
   /usr/share/applications/org.aurora.Trackpad.desktop
+sudo systemctl daemon-reload
+sudo systemctl enable aurora-trackpad-boot.service || true
 
 sudo rm -f /etc/modprobe.d/apple-trackpad-haptics.conf
 sudo install -m644 "$repo_dir/modules/04-touchpad/99-apple-trackpad-haptics.rules" \
@@ -61,6 +80,8 @@ else
   cat > "$HOME/.config/environment.d/99-maccurves.conf" <<'EOF'
 LIBINPUT_TOUCHPAD_PALM=stock
 LIBINPUT_TOUCHPAD_SCROLL_SCALE=0.25
+LIBINPUT_TOUCHPAD_SCROLL_CURVE=product834
+LIBINPUT_TOUCHPAD_SCROLL_SLIDER=0.3125
 EOF
   echo "Wrote default 99-maccurves.conf."
 fi

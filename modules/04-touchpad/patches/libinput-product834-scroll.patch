@@ -1,0 +1,142 @@
+diff --git a/src/evdev-mt-touchpad-gestures.c b/src/evdev-mt-touchpad-gestures.c
+index 5e388c6..92bd015 100644
+--- a/src/evdev-mt-touchpad-gestures.c
++++ b/src/evdev-mt-touchpad-gestures.c
+@@ -30,6 +30,7 @@
+ #include <stdlib.h>
+ 
+ #include "evdev-mt-touchpad.h"
++#include "filter-macos-scroll-table.h"
+ 
+ enum gesture_cancelled {
+ 	END_GESTURE = 0,
+@@ -414,7 +415,11 @@ tp_macos_scroll_update(struct tp_dispatch *tp, usec_t time)
+ 	tp->macos_scroll.speed += a * (speed - tp->macos_scroll.speed);
+ 
+ 	tp->macos_scroll.factor =
+-		tp_macos_scroll_gain_px_per_inch(tp->macos_scroll.speed) / MS_BASE_PX_PER_INCH;
++		(tp->macos_scroll.use_834_curve
++			 ? macos_scroll_gain_834_px_per_inch(tp->macos_scroll.speed,
++							     tp->macos_scroll.slider)
++			 : tp_macos_scroll_gain_px_per_inch(tp->macos_scroll.speed)) /
++		MS_BASE_PX_PER_INCH;
+ 	tp->macos_scroll.factor *= tp->macos_scroll.scale;
+ 	delta.x *= tp->macos_scroll.factor;
+ 	delta.y *= tp->macos_scroll.factor;
+@@ -585,13 +590,27 @@ tp_macos_scroll_tick_interval(void)
+ 	return usec_from_uint64_t(1000000 / hz);
+ }
+ 
++static double
++tp_macos_scroll_slider(void)
++{
++	const char *env = getenv("LIBINPUT_TOUCHPAD_SCROLL_SLIDER");
++	double v = 0.3125;
++
++	if (!env || !safe_atod(env, &v) || v < 0.0 || v > 3.0)
++		return 0.3125;
++	return v;
++}
++
+ static void
+ tp_init_macos_scroll(struct tp_dispatch *tp)
+ {
+ 	const char *env = getenv("LIBINPUT_TOUCHPAD_SCROLL");
++	const char *curve = getenv("LIBINPUT_TOUCHPAD_SCROLL_CURVE");
+ 	char timer_name[64];
+ 
+ 	tp->macos_scroll.enabled = !(env && streq(env, "stock"));
++	tp->macos_scroll.use_834_curve = curve && streq(curve, "product834");
++	tp->macos_scroll.slider = tp_macos_scroll_slider();
+ 	tp->macos_scroll.scale = tp_macos_scroll_scale();
+ 	tp->macos_scroll.tick = tp_macos_scroll_tick_interval();
+ 	snprintf(timer_name,
+diff --git a/src/evdev-mt-touchpad.h b/src/evdev-mt-touchpad.h
+index 155d490..bb46029 100644
+--- a/src/evdev-mt-touchpad.h
++++ b/src/evdev-mt-touchpad.h
+@@ -411,6 +411,8 @@ struct tp_dispatch {
+ 	 * that carries on after the fingers lift. */
+ 	struct {
+ 		bool enabled;
++		bool use_834_curve;     /* ProductID 834 HIDScrollAccelerationTable */
++		double slider;          /* Scroll curve slider (macOS default 0.3125) */
+ 		double speed;           /* smoothed finger speed, inches/s */
+ 		usec_t prev_time;
+ 		struct {
+diff --git a/src/filter-macos-scroll-table.h b/src/filter-macos-scroll-table.h
+new file mode 100644
+index 0000000..2e847db
+--- /dev/null
++++ b/src/filter-macos-scroll-table.h
+@@ -0,0 +1,70 @@
++/* Generated from macOS M1 Pro (MacBookPro18,3, ProductID 834) HIDScrollAccelerationTable.
++ * Ported from AppleMultitouchTrackpadHIDEventDriver ioregistry dump. */
++#ifndef FILTER_MACOS_SCROLL_TABLE_H
++#define FILTER_MACOS_SCROLL_TABLE_H
++
++#include <math.h>
++#include <stddef.h>
++
++struct macos_scroll_curve {
++	double slider;
++	size_t npoints;
++	double points[24][2];
++};
++
++static const struct macos_scroll_curve macos_scroll_curves_834[] = {
++	{ 0, 1, { { 1, 1 } } },
++	{ 0.125, 16, { { 0.44230652, 0.30033875 }, { 3, 7.375 }, { 4.75, 14.5 }, { 6.9425354, 23.911591 }, { 9.3418274, 35.063873 }, { 11.4048, 44.068283 }, { 13.554016, 52.864166 }, { 15.494537, 59.815308 }, { 18.346191, 70.36409 }, { 21, 78.850952 }, { 23.75, 85.792679 }, { 26.702713, 91.380127 }, { 29.5625, 94.822906 }, { 32.745987, 97.128098 }, { 36.177658, 98.460678 }, { 39.6875, 99.274887 } } },
++	{ 0.3125, 19, { { 0.44230652, 0.2956543 }, { 1, 2.375 }, { 2, 6.875 }, { 3, 12.375 }, { 4.75, 23 }, { 6.75, 36 }, { 9, 50 }, { 11.23996, 65.404297 }, { 13.438705, 80.756363 }, { 15.67305, 96.285934 }, { 17.656693, 110.30194 }, { 19.311859, 119.83423 }, { 20.814423, 126.85796 }, { 23.477005, 134.84517 }, { 26.509872, 142.62361 }, { 29.538712, 147.74403 }, { 32.874786, 151.36076 }, { 36.231476, 153.54585 }, { 39.625854, 154.44469 } } },
++	{ 0.5, 19, { { 0.44230652, 0.33787537 }, { 1, 2.875 }, { 2, 9.375 }, { 3, 18 }, { 4.75, 32.75 }, { 6.5, 48.5 }, { 8.4159088, 65.991058 }, { 10.928543, 87.525116 }, { 13.007202, 107.23915 }, { 14.990219, 129.01733 }, { 16.795288, 145.82944 }, { 18.409073, 158.8645 }, { 19.903305, 168.64078 }, { 23.011337, 182.49051 }, { 26.179138, 192.26682 }, { 29.346924, 197.96964 }, { 32.873322, 202.85779 }, { 36.220428, 206.93123 }, { 39.627304, 210.18999 } } },
++	{ 0.6875, 20, { { 0.44230652, 0.38009644 }, { 0.75, 1.75 }, { 1, 3.375 }, { 2, 12.125 }, { 3, 22.875 }, { 4.75, 41.75 }, { 6.25, 58.75 }, { 7.8066711, 79.9254 }, { 10.021484, 106.23703 }, { 11.920395, 132.7525 }, { 13.566574, 159.28078 }, { 15.221802, 181.51341 }, { 16.993393, 198.65143 }, { 18.802017, 212.46928 }, { 21.915619, 228.7921 }, { 25.630219, 242.63046 }, { 29.260727, 251.49017 }, { 33.044952, 257.41193 }, { 36.294632, 261.32239 }, { 39.625, 264.1701 } } },
++	{ 0.875, 20, { { 0.44230652, 0.42759705 }, { 0.75, 1.875 }, { 1, 3.875 }, { 2, 14.5 }, { 3, 28.25 }, { 4.75, 52 }, { 6, 71.25 }, { 7.21698, 92.745621 }, { 9, 128.75 }, { 10.5, 161.5 }, { 11.81131, 189.30792 }, { 13.210098, 218.46156 }, { 14.981674, 242.52298 }, { 17.183319, 265.147 }, { 21.14476, 287.34283 }, { 25.247681, 300.81705 }, { 29.039444, 309.04208 }, { 32.952713, 314.44186 }, { 36.250259, 317.84164 }, { 39.622406, 320.75717 } } },
++	{ 1, 21, { { 0.44230652, 0.33787537 }, { 0.75, 2.125 }, { 1, 4.5 }, { 1.5, 10.5 }, { 2, 17.625 }, { 3, 33.5 }, { 4.75, 62.5 }, { 5.75, 84.25 }, { 6.75, 107 }, { 8, 140.25 }, { 9, 169.5 }, { 10.25, 202.75 }, { 11.75, 244.75 }, { 13.75, 292 }, { 16, 324.6243 }, { 20.25, 350.24139 }, { 25, 366.73083 }, { 28.8125, 371.93652 }, { 32.875, 376.43652 }, { 36.125, 378.43652 }, { 39.625, 380.14221 } } },
++};
++
++static inline double
++macos_scroll_eval_single(const struct macos_scroll_curve *c, double x)
++{
++	double x0 = 0.0, y0 = 0.0;
++	for (size_t i = 0; i < c->npoints; i++) {
++		double x1 = c->points[i][0];
++		double y1 = c->points[i][1];
++		if (!(x > x1) || i == c->npoints - 1)
++			return y0 + (x - x0) * (y1 - y0) / (x1 - x0);
++		x0 = x1;
++		y0 = y1;
++	}
++	return 0.0;
++}
++
++static inline double
++macos_scroll_gain_834_px_per_inch(double speed_in_s, double slider)
++{
++	const size_t n = sizeof(macos_scroll_curves_834) / sizeof(macos_scroll_curves_834[0]);
++	const struct macos_scroll_curve *lo = &macos_scroll_curves_834[0];
++	const struct macos_scroll_curve *hi = lo;
++	double s = speed_in_s < 0.05 ? 0.05 : speed_in_s;
++	double xt = s * 0.555;
++	double y;
++	if (slider < 0.0) slider = 0.0;
++	if (slider > 3.0) slider = 3.0;
++	for (size_t i = 0; i < n; i++) {
++		lo = hi;
++		hi = &macos_scroll_curves_834[i];
++		if (slider <= hi->slider) {
++			if (slider == hi->slider) lo = hi;
++			break;
++		}
++	}
++	if (hi == lo || slider > hi->slider) {
++		y = macos_scroll_eval_single(hi, xt) * ((slider + 1.0) / (hi->slider + 1.0));
++	} else {
++		double ratio = (slider - lo->slider) / (hi->slider - lo->slider);
++		double ylo = macos_scroll_eval_single(lo, xt);
++		double yhi = macos_scroll_eval_single(hi, xt);
++		y = ylo + (yhi - ylo) * ratio;
++	}
++	return y * (96.0 / 67.0) * 120.0 / s;
++}
++
++#endif /* FILTER_MACOS_SCROLL_TABLE_H */

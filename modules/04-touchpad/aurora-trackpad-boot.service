@@ -1,0 +1,10 @@
+[Unit]
+Description=Restore Aurora trackpad haptic waveform configuration at boot
+After=systemd-udev-settle.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/aurora-trackpad-helper restore-boot
+
+[Install]
+WantedBy=multi-user.target

@@ -42,6 +42,9 @@ jobs:
           gcc -shared -fPIC -O2 -Wall -Wextra -Werror \
             modules/03-keyboard/nocapsosd/nocapsosd.c -o /tmp/nocapsosd.so
           gcc -O2 -Wall -Wextra -Werror \
+            modules/04-touchpad/aurora-force-touchd.c \
+            -lm -o /tmp/aurora-force-touchd
+          gcc -O2 -Wall -Wextra -Werror \
             $(pkg-config --cflags libdrm) \
             modules/05-display-power/displaycolor/aurora-ctm-helper.c \
             $(pkg-config --libs libdrm) -lm -o /tmp/aurora-ctm-helper
@@ -88,4 +91,4 @@ jobs:
       - name: Validate TOML, XML, and patch files
         run: |
           python3 -c "import json, tomllib, xml.etree.ElementTree as ET; tomllib.load(open('modules/01-core-session/files/display-config-shim.toml', 'rb')); ET.parse('modules/04-touchpad/org.aurora.trackpad.policy'); ET.parse('modules/05-display-power/displaycolor/org.aurora.display.gschema.xml'); ET.parse('modules/11-gnome-parity/aurora-cmd-clipboard@aurorasilicon.org/schemas/org.gnome.shell.extensions.aurora-cmd-clipboard.gschema.xml'); ET.parse('modules/11-gnome-parity/aurora-app-menu@aurorasilicon.org/schemas/org.gnome.shell.extensions.aurora-app-menu.gschema.xml'); ET.parse('modules/02-appearance/icons/t3code.svg'); json.load(open('modules/11-gnome-parity/aurora-cmd-clipboard@aurorasilicon.org/metadata.json')); json.load(open('modules/11-gnome-parity/aurora-workspaces@aurorasilicon.org/metadata.json')); json.load(open('modules/11-gnome-parity/aurora-panel-tweaks@aurorasilicon.org/metadata.json')); json.load(open('modules/11-gnome-parity/aurora-app-menu@aurorasilicon.org/metadata.json'))"
-          git apply --stat modules/01-core-session/patches/*.patch modules/07-osd-daemon/patches/*.patch modules/01-core-session/labwc/pr3227-rebased-onto-0.20.3.patch
+          git apply --stat modules/01-core-session/patches/*.patch modules/04-touchpad/patches/*.patch modules/07-osd-daemon/patches/*.patch modules/01-core-session/labwc/pr3227-rebased-onto-0.20.3.patch
