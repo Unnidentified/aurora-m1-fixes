@@ -267,6 +267,26 @@ CSS = """
   padding: 5px 10px;
   font-size: 12.5px;
 }
+.telem-cell {
+  padding: 4px 8px;
+  border-radius: 6px;
+  background-color: alpha(currentColor, 0.05);
+}
+.telem-key {
+  font-size: 10px;
+  letter-spacing: 0.03em;
+  opacity: 0.62;
+}
+.telem-val {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.telem-val.clicked {
+  color: @success_color;
+}
+.telem-val.deep {
+  color: @error_color;
+}
 """
 
 
@@ -656,7 +676,7 @@ class TrackpadWindow(Adw.ApplicationWindow):
         g_live = Adw.PreferencesGroup(title="Live Force Meter")
         page.add(g_live)
 
-        meter_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        meter_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         meter_box.set_margin_top(10)
         meter_box.set_margin_bottom(10)
         meter_box.set_margin_start(14)
@@ -665,13 +685,38 @@ class TrackpadWindow(Adw.ApplicationWindow):
         self.meter = ForceMeterWidget()
         meter_box.append(self.meter)
 
-        self.telem_label = Gtk.Label(
-            label="Touch the trackpad in Host mode to stream live sensor force and speed."
+        telem_grid = Gtk.Grid(
+            column_homogeneous=True,
+            row_homogeneous=True,
+            column_spacing=6,
+            row_spacing=6,
         )
-        self.telem_label.add_css_class("caption")
-        self.telem_label.add_css_class("dim-label")
-        self.telem_label.set_halign(Gtk.Align.START)
-        meter_box.append(self.telem_label)
+        self.telem_vals: dict[str, Gtk.Label] = {}
+        telem_fields = [
+            ("state", "STATE", 0, 0),
+            ("raw", "RAW", 1, 0),
+            ("filt", "FILTERED", 2, 0),
+            ("thr", "THRESHOLD", 3, 0),
+            ("fingers", "FINGERS", 0, 1),
+            ("speed", "SPEED", 1, 1),
+            ("major", "MAJOR", 2, 1),
+            ("palm", "PALMS", 3, 1),
+        ]
+        for key, title, col, row in telem_fields:
+            cell = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1)
+            cell.add_css_class("telem-cell")
+            k_lbl = Gtk.Label(label=title, xalign=0.0)
+            k_lbl.add_css_class("telem-key")
+            v_lbl = Gtk.Label(label="--", xalign=0.0)
+            v_lbl.add_css_class("telem-val")
+            v_lbl.add_css_class("numeric")
+            v_lbl.set_single_line_mode(True)
+            v_lbl.set_ellipsize(3)  # Pango.EllipsizeMode.END
+            cell.append(k_lbl)
+            cell.append(v_lbl)
+            telem_grid.attach(cell, col, row, 1, 1)
+            self.telem_vals[key] = v_lbl
+        meter_box.append(telem_grid)
 
         meter_card = Gtk.ListBox()
         meter_card.add_css_class("boxed-list")
@@ -1029,20 +1074,24 @@ class TrackpadWindow(Adw.ApplicationWindow):
         finally:
             self._sync_depth -= 1
 
+    def _set_telem_placeholders(self, state_text: str) -> None:
+        st = self.telem_vals["state"]
+        st.set_label(state_text)
+        st.remove_css_class("clicked")
+        st.remove_css_class("deep")
+        for key in ("raw", "filt", "thr", "fingers", "speed", "major", "palm"):
+            self.telem_vals[key].set_label("--")
+
     def _update_host_sensitivity(self, is_host: bool) -> None:
         self.host_hint_banner.set_visible(not is_host)
         self.g_force.set_sensitive(is_host)
         self.g_stages.set_sensitive(is_host)
         if not is_host:
-            self.telem_label.set_label(
-                "Firmware mode active. Enable Host Mode to stream live sensor pressure."
-            )
+            self._set_telem_placeholders("Firmware")
         elif self._latest_telem:
             self._render_telem_label(self._latest_telem)
         else:
-            self.telem_label.set_label(
-                "Host Mode active. Touch the trackpad to stream live sensor pressure."
-            )
+            self._set_telem_placeholders("Waiting")
 
     def _refresh_inspector_labels(self) -> None:
         lv = self.live
@@ -1658,18 +1707,28 @@ class TrackpadWindow(Adw.ApplicationWindow):
 
     def _set_telem_idle(self) -> bool:
         if not self._telem_stop and self.cfg.get("mode") != "host":
-            self.telem_label.set_label(
-                "Firmware mode active. Enable Host Mode to stream live sensor pressure."
-            )
+            self._set_telem_placeholders("Firmware")
         return False
 
     def _render_telem_label(self, d: dict) -> None:
-        state = "DEEP CLICK" if d.get("deep") else ("CLICKED" if d.get("btn") else "Idle")
-        self.telem_label.set_label(
-            f"{state}  |  Raw {d.get('raw', 0)}  Filt {d.get('filt', 0)}  "
-            f"Thr {d.get('thr', 0)}  |  {d.get('fingers', 0)} fingers  "
-            f"{d.get('speed', 0)} mm/s  Major {d.get('major', 0)}  Palms {d.get('palm', 0)}"
-        )
+        st = self.telem_vals["state"]
+        st.remove_css_class("clicked")
+        st.remove_css_class("deep")
+        if d.get("deep"):
+            st.set_label("Deep")
+            st.add_css_class("deep")
+        elif d.get("btn"):
+            st.set_label("Clicked")
+            st.add_css_class("clicked")
+        else:
+            st.set_label("Idle")
+        self.telem_vals["raw"].set_label(str(d.get("raw", 0)))
+        self.telem_vals["filt"].set_label(str(d.get("filt", 0)))
+        self.telem_vals["thr"].set_label(str(d.get("thr", 0)))
+        self.telem_vals["fingers"].set_label(str(d.get("fingers", 0)))
+        self.telem_vals["speed"].set_label(f"{d.get('speed', 0)} mm/s")
+        self.telem_vals["major"].set_label(str(d.get("major", 0)))
+        self.telem_vals["palm"].set_label(str(d.get("palm", 0)))
 
     def _apply_telem(self) -> bool:
         self._telem_pending = False
