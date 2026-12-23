@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Make taskbar icons use the same Gruvbox-Mono artwork as the Budgie menu.
+# Make taskbar icons use the same Gruvbox-Mono artwork as the app menu.
 #
 # The theme ships two artwork families per app: the 16/22/24 dirs use the
 # beige outline set (what the menu shows at 24px), while 32/48/scalable use
@@ -42,4 +42,4 @@ for app in "${apps[@]}"; do
 done
 
 gtk-update-icon-cache -f "$theme_dir"
-echo "Icon artwork synced. Restart budgie-panel (or log in again) to apply."
+echo "Icon artwork synced. Log out and back in to apply."

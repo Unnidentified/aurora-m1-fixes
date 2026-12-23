@@ -1,3 +1,3 @@
 # Set Apple MTP trackpad firmware click strength (press,release; Apple default 35,19)
-# very low (~17%: 6,3) across both GNOME and Budgie.
+# very low (~17%: 6,3).
 ACTION=="add|change|bind", SUBSYSTEM=="hid", DRIVER=="hid-apple-mtp-haptic", TEST=="click_strength", ATTR{click_strength}="6,3"

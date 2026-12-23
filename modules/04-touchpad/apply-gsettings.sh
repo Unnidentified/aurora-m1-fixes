@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Module 04 fragment: touchpad feel (bridged into labwc by labwc-bridge).
+# Module 04 fragment: touchpad feel.
 set -euo pipefail
 
 gsettings set org.gnome.desktop.peripherals.touchpad accel-profile 'adaptive'
