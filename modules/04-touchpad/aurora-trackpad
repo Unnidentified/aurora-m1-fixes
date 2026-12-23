@@ -19,6 +19,7 @@ from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
 SCHEMA = "org.gnome.desktop.peripherals.touchpad"
 HELPER = "/usr/local/bin/aurora-trackpad-helper"
 ENV_FILE = Path.home() / ".config/environment.d/99-maccurves.conf"
+PRESETS_FILE = Path.home() / ".config/aurora-trackpad/presets.json"
 TELEM_SOCK = "/run/aurora-trackpad/live.sock"
 BACKUP_DIR = Path.home() / "Backups/trackpad-backup-2026-12-23"
 
@@ -45,6 +46,51 @@ ACTUATOR_PRESETS = [
     ("macOS Medium", 35, 19, 168, 144, "medium", 110, 68),
     ("macOS Firm", 44, 19, 168, 144, "firm", 140, 88),
 ]
+
+
+ENV_KEYS = (
+    "LIBINPUT_TOUCHPAD_SCROLL_SCALE",
+    "LIBINPUT_TOUCHPAD_SCROLL_CURVE",
+    "LIBINPUT_TOUCHPAD_SCROLL_SLIDER",
+    "LIBINPUT_TOUCHPAD_PALM",
+    "LIBINPUT_PALM_FIRM",
+    "LIBINPUT_PALM_EDGE",
+    "LIBINPUT_PALM_MAJOR",
+    "LIBINPUT_TOUCHPAD_SCROLL",
+    "LIBINPUT_TOUCHPAD_ACCEL",
+)
+
+
+def read_user_presets() -> dict:
+    """Load saved user presets from PRESETS_FILE, recovering gracefully on errors."""
+    empty = {"last_preset": None, "presets": {}}
+    if not PRESETS_FILE.exists():
+        return empty
+    try:
+        raw = json.loads(PRESETS_FILE.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return empty
+    if not isinstance(raw, dict):
+        return empty
+    raw_presets = raw.get("presets")
+    if not isinstance(raw_presets, dict):
+        return empty
+    clean = {}
+    for name, entry in raw_presets.items():
+        if isinstance(name, str) and name.strip() and isinstance(entry, dict):
+            clean[name.strip()] = entry
+    last = raw.get("last_preset")
+    if not isinstance(last, str) or last not in clean:
+        last = None
+    return {"last_preset": last, "presets": clean}
+
+
+def write_user_presets(store: dict) -> None:
+    """Atomically write user presets JSON to PRESETS_FILE."""
+    PRESETS_FILE.parent.mkdir(parents=True, exist_ok=True)
+    tmp = PRESETS_FILE.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(store, indent=2) + "\n", encoding="utf-8")
+    os.replace(tmp, PRESETS_FILE)
 
 
 def read_env_conf() -> dict[str, str]:
@@ -166,6 +212,9 @@ class TrackpadWindow(Adw.ApplicationWindow):
         self.set_default_size(640, 820)
         self.gs = Gio.Settings.new(SCHEMA)
         self.env_vals = read_env_conf()
+        self.preset_store = read_user_presets()
+        self.preset_names: list[str] = []
+        self.active_preset: str | None = self.preset_store.get("last_preset")
         self.cfg: dict = {}
         self.live: dict = {}
         self._sync_depth = 0
@@ -340,6 +389,54 @@ class TrackpadWindow(Adw.ApplicationWindow):
         g_live.add(meter_card)
 
         # Control Mode &amp; Presets
+        g_saved = Adw.PreferencesGroup(
+            title="Saved Presets",
+            description="Save and switch custom haptics, threshold, pointer, and scroll profiles",
+        )
+        page.add(g_saved)
+
+        self.saved_preset_row = Adw.ComboRow(
+            title="Active Preset",
+            subtitle="No saved presets yet",
+            model=Gtk.StringList.new(["No saved presets"]),
+        )
+        self.saved_preset_row.set_sensitive(False)
+        self.saved_preset_row.connect("notify::selected", self._on_saved_preset_selected)
+        g_saved.add(self.saved_preset_row)
+
+        saved_btn_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6, homogeneous=True)
+        saved_btn_box.set_margin_top(8)
+        saved_btn_box.set_margin_bottom(8)
+        saved_btn_box.set_margin_start(12)
+        saved_btn_box.set_margin_end(12)
+
+        self.btn_save_preset = Gtk.Button(label="Save As...")
+        self.btn_save_preset.add_css_class("suggested-action")
+        self.btn_save_preset.add_css_class("pill")
+        self.btn_save_preset.connect("clicked", self._on_save_preset_as_clicked)
+
+        self.btn_update_preset = Gtk.Button(label="Update")
+        self.btn_update_preset.add_css_class("pill")
+        self.btn_update_preset.connect("clicked", self._on_update_preset_clicked)
+
+        self.btn_rename_preset = Gtk.Button(label="Rename")
+        self.btn_rename_preset.add_css_class("pill")
+        self.btn_rename_preset.connect("clicked", self._on_rename_preset_clicked)
+
+        self.btn_delete_preset = Gtk.Button(label="Delete")
+        self.btn_delete_preset.add_css_class("destructive-action")
+        self.btn_delete_preset.add_css_class("pill")
+        self.btn_delete_preset.connect("clicked", self._on_delete_preset_clicked)
+
+        saved_btn_box.append(self.btn_save_preset)
+        saved_btn_box.append(self.btn_update_preset)
+        saved_btn_box.append(self.btn_rename_preset)
+        saved_btn_box.append(self.btn_delete_preset)
+        saved_card = Gtk.ListBox()
+        saved_card.add_css_class("boxed-list")
+        saved_card.append(Gtk.ListBoxRow(activatable=False, selectable=False, child=saved_btn_box))
+        g_saved.add(saved_card)
+
         g_mode = Adw.PreferencesGroup(title="Actuator Control Mode &amp; macOS Presets")
         page.add(g_mode)
 
@@ -755,8 +852,260 @@ class TrackpadWindow(Adw.ApplicationWindow):
             self.palm_firm_scale.set_value(pf); self.palm_firm_lbl.set_label(str(pf))
 
             self._refresh_inspector_labels()
+            self._refresh_saved_presets_ui()
         finally:
             self._sync_depth -= 1
+
+    def _snapshot_current_state(self) -> dict:
+        gs_snap = {
+            "speed": round(self.gs.get_double("speed"), 3),
+            "scroll-speed": round(self.gs.get_double("scroll-speed"), 3),
+            "natural-scroll": self.gs.get_boolean("natural-scroll"),
+            "tap-to-click": self.gs.get_boolean("tap-to-click"),
+            "tap-and-drag": self.gs.get_boolean("tap-and-drag"),
+            "disable-while-typing": self.gs.get_boolean("disable-while-typing"),
+            "click-method": self.gs.get_string("click-method"),
+        }
+        env_snap = {k: self.env_vals[k] for k in ENV_KEYS if k in self.env_vals}
+        return {
+            "version": 1,
+            "haptics": json.loads(json.dumps(self.cfg)),
+            "gsettings": gs_snap,
+            "env": env_snap,
+        }
+
+    def _is_active_preset_modified(self) -> bool:
+        if not self.active_preset or self.active_preset not in self.preset_store["presets"]:
+            return False
+        saved = self.preset_store["presets"][self.active_preset]
+        cur = self._snapshot_current_state()
+        if isinstance(saved.get("haptics"), dict) and saved["haptics"] != cur["haptics"]:
+            return True
+        if isinstance(saved.get("gsettings"), dict) and saved["gsettings"] != cur["gsettings"]:
+            return True
+        if isinstance(saved.get("env"), dict) and saved["env"] != cur["env"]:
+            return True
+        return False
+
+    def _refresh_saved_presets_ui(self) -> None:
+        self._sync_depth += 1
+        try:
+            presets = self.preset_store["presets"]
+            self.preset_names = sorted(presets.keys(), key=lambda s: s.casefold())
+            has_any = len(self.preset_names) > 0
+            if has_any:
+                self.saved_preset_row.set_model(Gtk.StringList.new(self.preset_names))
+                self.saved_preset_row.set_sensitive(True)
+                if self.active_preset in self.preset_names:
+                    idx = self.preset_names.index(self.active_preset)
+                    self.saved_preset_row.set_selected(idx)
+                else:
+                    self.active_preset = None
+                    self.saved_preset_row.set_selected(Gtk.INVALID_LIST_POSITION)
+                mod = " (modified)" if self._is_active_preset_modified() else ""
+                count = len(self.preset_names)
+                noun = "preset" if count == 1 else "presets"
+                if self.active_preset:
+                    self.saved_preset_row.set_subtitle(f"{count} saved {noun}{mod}")
+                else:
+                    self.saved_preset_row.set_subtitle(f"{count} saved {noun} (select to switch)")
+            else:
+                self.active_preset = None
+                self.saved_preset_row.set_model(Gtk.StringList.new(["No saved presets"]))
+                self.saved_preset_row.set_selected(0)
+                self.saved_preset_row.set_sensitive(False)
+                self.saved_preset_row.set_subtitle("No saved presets yet. Use Save As to store current settings.")
+
+            has_sel = self.active_preset is not None and self.active_preset in presets
+            self.btn_update_preset.set_sensitive(has_sel)
+            self.btn_rename_preset.set_sensitive(has_sel)
+            self.btn_delete_preset.set_sensitive(has_sel)
+        finally:
+            self._sync_depth -= 1
+
+    def _mark_preset_modified(self) -> None:
+        if self._syncing or not self.active_preset:
+            return
+        self._refresh_saved_presets_ui()
+
+    def _prompt_preset_name(self, heading: str, body: str, initial: str, confirm_label: str, on_confirm) -> None:
+        dlg = Adw.AlertDialog(heading=heading, body=body)
+        dlg.add_response("cancel", "Cancel")
+        dlg.add_response("ok", confirm_label)
+        dlg.set_response_appearance("ok", Adw.ResponseAppearance.SUGGESTED)
+        dlg.set_default_response("ok")
+        dlg.set_close_response("cancel")
+
+        entry = Gtk.Entry()
+        entry.set_text(initial)
+        entry.set_placeholder_text("e.g. Desk Quiet, Travel, Gaming")
+        entry.set_activates_default(True)
+        entry.set_margin_top(6)
+        dlg.set_extra_child(entry)
+
+        def on_response(_dialog, response: str) -> None:
+            if response != "ok":
+                return
+            name = entry.get_text().strip()
+            if not name:
+                self.status_badge.set_label("Name cannot be empty")
+                return
+            on_confirm(name)
+
+        dlg.connect("response", on_response)
+        dlg.present(self)
+
+    def _on_save_preset_as_clicked(self, _btn) -> None:
+        if not self.cfg:
+            self.status_badge.set_label("Helper offline")
+            return
+        initial = self.active_preset or ""
+        self._prompt_preset_name(
+            "Save Preset",
+            "Store current haptics, force thresholds, pointer, and scroll settings.",
+            initial,
+            "Save",
+            self._save_preset_named,
+        )
+
+    def _save_preset_named(self, name: str) -> None:
+        self.preset_store["presets"][name] = self._snapshot_current_state()
+        self.preset_store["last_preset"] = name
+        self.active_preset = name
+        try:
+            write_user_presets(self.preset_store)
+        except OSError as err:
+            self.status_badge.set_label(f"Save err: {str(err)[:22]}")
+            return
+        self._refresh_saved_presets_ui()
+        self.status_badge.set_label(f"Saved '{name}'")
+
+    def _on_update_preset_clicked(self, _btn) -> None:
+        if not self.active_preset or not self.cfg:
+            return
+        self._save_preset_named(self.active_preset)
+        self.status_badge.set_label(f"Updated '{self.active_preset}'")
+
+    def _on_rename_preset_clicked(self, _btn) -> None:
+        old = self.active_preset
+        if not old or old not in self.preset_store["presets"]:
+            return
+
+        def do_rename(new_name: str) -> None:
+            if new_name == old:
+                return
+            entry = self.preset_store["presets"].pop(old)
+            self.preset_store["presets"][new_name] = entry
+            self.preset_store["last_preset"] = new_name
+            self.active_preset = new_name
+            try:
+                write_user_presets(self.preset_store)
+            except OSError as err:
+                self.status_badge.set_label(f"Err: {str(err)[:26]}")
+                return
+            self._refresh_saved_presets_ui()
+            self.status_badge.set_label(f"Renamed '{new_name}'")
+
+        self._prompt_preset_name(
+            "Rename Preset",
+            f"Enter a new name for '{old}'.",
+            old,
+            "Rename",
+            do_rename,
+        )
+
+    def _on_delete_preset_clicked(self, _btn) -> None:
+        name = self.active_preset
+        if not name or name not in self.preset_store["presets"]:
+            return
+        dlg = Adw.AlertDialog(
+            heading="Delete Preset?",
+            body=f"Remove saved preset '{name}' from {PRESETS_FILE}?",
+        )
+        dlg.add_response("cancel", "Cancel")
+        dlg.add_response("delete", "Delete")
+        dlg.set_response_appearance("delete", Adw.ResponseAppearance.DESTRUCTIVE)
+        dlg.set_default_response("cancel")
+        dlg.set_close_response("cancel")
+
+        def on_response(_dialog, response: str) -> None:
+            if response != "delete":
+                return
+            self.preset_store["presets"].pop(name, None)
+            if self.preset_store.get("last_preset") == name:
+                remaining = sorted(self.preset_store["presets"].keys(), key=lambda s: s.casefold())
+                self.preset_store["last_preset"] = remaining[0] if remaining else None
+            self.active_preset = self.preset_store["last_preset"]
+            try:
+                write_user_presets(self.preset_store)
+            except OSError as err:
+                self.status_badge.set_label(f"Err: {str(err)[:26]}")
+                return
+            self._refresh_saved_presets_ui()
+            self.status_badge.set_label(f"Deleted '{name}'")
+
+        dlg.connect("response", on_response)
+        dlg.present(self)
+
+    def _on_saved_preset_selected(self, _row, _pspec) -> None:
+        if self._syncing:
+            return
+        idx = self.saved_preset_row.get_selected()
+        if idx == Gtk.INVALID_LIST_POSITION or idx >= len(self.preset_names):
+            return
+        name = self.preset_names[idx]
+        entry = self.preset_store["presets"].get(name)
+        if not isinstance(entry, dict):
+            return
+        self.active_preset = name
+        self.preset_store["last_preset"] = name
+        try:
+            write_user_presets(self.preset_store)
+        except OSError:
+            pass
+        self._apply_preset_entry(name, entry)
+
+    def _apply_preset_entry(self, name: str, entry: dict) -> None:
+        haptics = entry.get("haptics")
+        gs_snap = entry.get("gsettings")
+        env_snap = entry.get("env")
+        env_changed = False
+
+        self._sync_depth += 1
+        try:
+            if isinstance(haptics, dict):
+                self.cfg = json.loads(json.dumps(haptics))
+            if isinstance(gs_snap, dict):
+                if "speed" in gs_snap:
+                    self.gs.set_double("speed", float(gs_snap["speed"]))
+                if "scroll-speed" in gs_snap:
+                    self.gs.set_double("scroll-speed", float(gs_snap["scroll-speed"]))
+                for bk in ("natural-scroll", "tap-to-click", "tap-and-drag", "disable-while-typing"):
+                    if bk in gs_snap:
+                        self.gs.set_boolean(bk, bool(gs_snap[bk]))
+                if gs_snap.get("click-method") in ("fingers", "areas"):
+                    self.gs.set_string("click-method", gs_snap["click-method"])
+            if isinstance(env_snap, dict):
+                before = {k: self.env_vals[k] for k in ENV_KEYS if k in self.env_vals}
+                new_env = dict(self.env_vals)
+                for k in ENV_KEYS:
+                    if k in env_snap:
+                        new_env[k] = str(env_snap[k])
+                    else:
+                        new_env.pop(k, None)
+                after = {k: new_env[k] for k in ENV_KEYS if k in new_env}
+                if after != before:
+                    self.env_vals = new_env
+                    write_env_conf(self.env_vals)
+                    env_changed = True
+            self._sync_ui_from_state()
+        finally:
+            self._sync_depth -= 1
+
+        if env_changed:
+            self.banner.set_revealed(True)
+        self._schedule_apply()
+        self.status_badge.set_label(f"Loaded '{name}'")
 
     def _refresh_inspector_labels(self) -> None:
         lv = self.live
@@ -781,6 +1130,7 @@ class TrackpadWindow(Adw.ApplicationWindow):
         self.deep_exp.set_sensitive(is_host)
         self.detent_exp.set_sensitive(is_host)
         self._schedule_apply()
+        self._mark_preset_modified()
 
     def _on_preset_clicked(self, _btn, idx: int) -> None:
         _, ps, rs, psoft, rsoft, tpreset, pthr, rthr = ACTUATOR_PRESETS[idx]
@@ -807,6 +1157,7 @@ class TrackpadWindow(Adw.ApplicationWindow):
         finally:
             self._sync_depth -= 1
         self._schedule_apply()
+        self._mark_preset_modified()
 
     def _on_wf_changed(self, *_args) -> None:
         if self._syncing:
@@ -833,6 +1184,7 @@ class TrackpadWindow(Adw.ApplicationWindow):
         self.cfg["press_softness"] = psoft
         self.cfg["release_softness"] = rsoft
         self._schedule_apply()
+        self._mark_preset_modified()
 
     def _on_tone_preset_changed(self, *_args) -> None:
         if self._syncing:
@@ -859,6 +1211,7 @@ class TrackpadWindow(Adw.ApplicationWindow):
             finally:
                 self._sync_depth -= 1
         self._schedule_apply()
+        self._mark_preset_modified()
 
     def _on_reset_tones_clicked(self, _btn) -> None:
         self._sync_depth += 1
@@ -873,6 +1226,7 @@ class TrackpadWindow(Adw.ApplicationWindow):
         finally:
             self._sync_depth -= 1
         self._schedule_apply()
+        self._mark_preset_modified()
 
     def _on_custom_tone_changed(self, *_args) -> None:
         if self._syncing:
@@ -891,6 +1245,7 @@ class TrackpadWindow(Adw.ApplicationWindow):
         finally:
             self._sync_depth -= 1
         self._schedule_apply()
+        self._mark_preset_modified()
 
     def _on_force_changed(self, *_args) -> None:
         if self._syncing:
@@ -937,6 +1292,7 @@ class TrackpadWindow(Adw.ApplicationWindow):
         self.meter.deep_enabled = self.cfg["deep_enabled"]
         self.meter.queue_draw()
         self._schedule_apply()
+        self._mark_preset_modified()
 
     def _on_gsettings_changed(self, *_args) -> None:
         if self._syncing:
@@ -952,6 +1308,7 @@ class TrackpadWindow(Adw.ApplicationWindow):
         self.gs.set_boolean("tap-and-drag", self.tap_drag_row.get_active())
         self.gs.set_boolean("disable-while-typing", self.dwt_row.get_active())
         self.gs.set_string("click-method", "fingers" if self.click_method_row.get_selected() == 0 else "areas")
+        self._mark_preset_modified()
 
     def _on_env_changed(self, *_args) -> None:
         if self._syncing:
@@ -989,6 +1346,7 @@ class TrackpadWindow(Adw.ApplicationWindow):
 
         write_env_conf(self.env_vals)
         self.banner.set_revealed(True)
+        self._mark_preset_modified()
 
     def _on_restore_backup(self, _btn) -> None:
         if not BACKUP_DIR.exists():
