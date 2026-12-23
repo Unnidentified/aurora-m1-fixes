@@ -23,9 +23,11 @@ const KEY_RIGHTCTRL = 97;
 const KEY_LEFTSHIFT = 42;
 const KEY_C = 46;
 const KEY_V = 47;
+const KEY_LEFTMETA = 125;
+const KEY_RIGHTMETA = 126;
 
 const PENDING_TTL_US = 3_000_000;
-const TRIGGER_HOLD_TIMEOUT_US = 350_000;
+const FALLBACK_POLL_MS = 4;
 
 const TERMINAL_CLASSES = new Set([
     'ptyxis',
@@ -48,7 +50,6 @@ export default class AuroraCmdClipboardExtension extends Extension {
         const seat = backend.get_default_seat();
         this._vkbd = seat.create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE);
         this._pending = [];
-        this._heldKeys = new Map();
         this._capturedId = 0;
         this._pollId = 0;
         this._idleId = 0;
@@ -59,14 +60,14 @@ export default class AuroraCmdClipboardExtension extends Extension {
             this._settings,
             Meta.KeyBindingFlags.IGNORE_AUTOREPEAT,
             Shell.ActionMode.NORMAL,
-            () => this._onHotkey(KEY_C)
+            () => this._scheduleSend(KEY_C)
         );
         Main.wm.addKeybinding(
             'paste-shortcut',
             this._settings,
             Meta.KeyBindingFlags.NONE,
             Shell.ActionMode.NORMAL,
-            () => this._onHotkey(KEY_V)
+            () => this._scheduleSend(KEY_V)
         );
 
         this._dbus = Gio.DBusExportedObject.wrapJSObject(IFACE_XML, this);
@@ -84,7 +85,6 @@ export default class AuroraCmdClipboardExtension extends Extension {
     disable() {
         this._clearWaiters();
         this._pending = [];
-        this._heldKeys.clear();
 
         Main.wm.removeKeybinding('copy-shortcut');
         Main.wm.removeKeybinding('paste-shortcut');
@@ -123,17 +123,6 @@ export default class AuroraCmdClipboardExtension extends Extension {
     _isSuperPressed() {
         const [, , mods] = global.get_pointer();
         return (mods & (Clutter.ModifierType.SUPER_MASK | Clutter.ModifierType.MOD4_MASK)) !== 0;
-    }
-
-    _isTriggerHeld(keyCode, now) {
-        const until = this._heldKeys.get(keyCode);
-        if (until === undefined)
-            return false;
-        if (until <= now) {
-            this._heldKeys.delete(keyCode);
-            return false;
-        }
-        return true;
     }
 
     _sendShortcut(keyCode) {
@@ -175,8 +164,6 @@ export default class AuroraCmdClipboardExtension extends Extension {
         }
         if (this._isSuperPressed())
             return;
-        if (this._pending.some(item => this._isTriggerHeld(item.keyCode, now)))
-            return;
 
         const items = this._pending.splice(0, this._pending.length);
         this._clearWaiters();
@@ -185,12 +172,12 @@ export default class AuroraCmdClipboardExtension extends Extension {
     }
 
     _scheduleSend(keyCode) {
-        const now = GLib.get_monotonic_time();
-        if (!this._isSuperPressed() && !this._isTriggerHeld(keyCode, now)) {
+        if (!this._isSuperPressed()) {
             this._sendShortcut(keyCode);
             return;
         }
 
+        const now = GLib.get_monotonic_time();
         if (this._pending.length >= 5)
             this._pending.shift();
         this._pending.push({
@@ -202,9 +189,11 @@ export default class AuroraCmdClipboardExtension extends Extension {
             this._capturedId = global.stage.connect('captured-event', (_actor, event) => {
                 if (event.type() !== Clutter.EventType.KEY_RELEASE)
                     return Clutter.EVENT_PROPAGATE;
-                this._heldKeys.delete(event.get_key_code() - 8);
+                const code = event.get_key_code() - 8;
+                if (code !== KEY_LEFTMETA && code !== KEY_RIGHTMETA)
+                    return Clutter.EVENT_PROPAGATE;
                 if (!this._idleId) {
-                    this._idleId = GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
+                    this._idleId = GLib.idle_add(GLib.PRIORITY_HIGH, () => {
                         this._idleId = 0;
                         this._flushIfReady();
                         return GLib.SOURCE_REMOVE;
@@ -215,16 +204,11 @@ export default class AuroraCmdClipboardExtension extends Extension {
         }
 
         if (!this._pollId) {
-            this._pollId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 15, () => {
+            this._pollId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, FALLBACK_POLL_MS, () => {
                 this._flushIfReady();
                 return this._pending.length > 0 ? GLib.SOURCE_CONTINUE : GLib.SOURCE_REMOVE;
             });
         }
-    }
-
-    _onHotkey(keyCode) {
-        this._heldKeys.set(keyCode, GLib.get_monotonic_time() + TRIGGER_HOLD_TIMEOUT_US);
-        this._scheduleSend(keyCode);
     }
 
     Copy() {
