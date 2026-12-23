@@ -1,0 +1,2 @@
+# Apply light trackpad click settings even when hid_magicmouse loads from initramfs.
+ACTION=="add|change", SUBSYSTEM=="module", KERNEL=="hid_magicmouse", ATTR{parameters/haptic_click_level}="light", ATTR{parameters/haptic_press}="Y"
