@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Aurora Trackpad — Full M1 Pro Haptics, Force Touch & macOS Curve Configurator."""
+"""Aurora Trackpad: Full M1 Pro Haptics, Force Touch and macOS Curve Configurator."""
 import base64
 import json
 import os
@@ -191,7 +191,7 @@ class TrackpadWindow(Adw.ApplicationWindow):
         header.pack_end(self.status_badge)
         root.add_top_bar(header)
 
-        self.banner = Adw.Banner(title="Compositor environment changed — log out and back in for scroll/accel curve updates.")
+        self.banner = Adw.Banner(title="Compositor environment changed. Log out and back in for scroll/accel curve updates.")
         self.banner.set_revealed(False)
         vbox_main = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
         vbox_main.append(self.banner)
@@ -413,7 +413,7 @@ class TrackpadWindow(Adw.ApplicationWindow):
         self.tone_row = Adw.ComboRow(
             title="Tone Harmonics (325 / 520 / 770 Hz)",
             subtitle="Off mirrors macOS ToneMultipliers.Light = 0 (eliminates metallic buzz)",
-            model=Gtk.StringList.new(["Off (macOS Light — Crisp)", "Subtle (20%)", "Medium (40% — Default)", "Firm (60%)", "Custom"]),
+            model=Gtk.StringList.new(["Off (macOS Light - Crisp)", "Subtle (20%)", "Medium (40% - Default)", "Firm (60%)", "Custom"]),
         )
         self.tone_row.connect("notify::selected", self._on_tone_preset_changed)
         g_wf.add(self.tone_row)
@@ -568,7 +568,7 @@ class TrackpadWindow(Adw.ApplicationWindow):
         self.scroll_curve_row = Adw.ComboRow(
             title="Scroll Acceleration Profile",
             subtitle="Product 834 uses Apple's M1 Pro HIDScrollAccelerationTable + 120 Hz momentum",
-            model=Gtk.StringList.new(["Apple M1 Pro (ProductID 834)", "maccurves Linear (MBA 135–228)", "Stock libinput (No Momentum)"]),
+            model=Gtk.StringList.new(["Apple M1 Pro (ProductID 834)", "maccurves Linear (MBA 135-228)", "Stock libinput (No Momentum)"]),
         )
         self.scroll_curve_row.connect("notify::selected", self._on_env_changed)
         g_env.add(self.scroll_curve_row)
@@ -1082,7 +1082,7 @@ class TrackpadWindow(Adw.ApplicationWindow):
 
     def _set_telem_idle(self) -> bool:
         if not self._telem_stop and self.cfg.get("mode") != "host":
-            self.telem_label.set_label("Firmware mode active — switch to Host Force Touch for real-time sensor stream.")
+            self.telem_label.set_label("Firmware mode active. Switch to Host Force Touch for real-time sensor stream.")
         return False
 
     def _apply_telem(self) -> bool:

@@ -3,7 +3,7 @@ name: Release
 on:
   push:
     tags:
-      - "v*.*.*"
+      - "[0-9]*.[0-9]*.[0-9]*"
 
 permissions:
   contents: write
@@ -17,14 +17,15 @@ jobs:
       - name: Build release bundle
         run: |
           mkdir -p dist/aurora-m1-fixes/bin
-          gcc -shared -fPIC -O2 -Wall -Wextra -Werror \
-            modules/03-keyboard/nocapsosd/nocapsosd.c -o dist/aurora-m1-fixes/bin/nocapsosd.so
+          gcc -D_FORTIFY_SOURCE=3 -O2 -Wall -Wextra -Werror -pthread \
+            modules/04-touchpad/aurora-force-touchd.c \
+            -lm -o dist/aurora-m1-fixes/bin/aurora-force-touchd
           cp -r modules scripts ARCHITECTURE.md GUIDE-INSTALL.md \
             RESTORE-CHECKLIST.md RESTORE-PROMPT.md \
             BACKUP-MANIFEST.md README.md LICENSE ATTRIBUTIONS.md \
-            dist/aurora-m1-fixes/
+            SECURITY.md CONTRIBUTING.md dist/aurora-m1-fixes/
           tar -C dist -czf "aurora-m1-fixes-${GITHUB_REF_NAME}.tar.gz" aurora-m1-fixes
-          sha256sum "aurora-m1-fixes-${GITHUB_REF_NAME}.tar.gz" > SHA256SUMS.txt
+          sha256sum "aurora-m1-fixes-${GITHUB_REF_NAME}.tar.gz" > sha256sums.txt
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
@@ -32,4 +33,4 @@ jobs:
           generate_release_notes: true
           files: |
             aurora-m1-fixes-${{ github.ref_name }}.tar.gz
-            SHA256SUMS.txt
+            sha256sums.txt

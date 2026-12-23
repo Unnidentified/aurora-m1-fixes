@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Shared Gruvbox-Mono T3 Code icon installer (used by both GNOME and Budgie).
+# Gruvbox-Mono T3 Code icon installer.
 set -euo pipefail
 
 mod_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

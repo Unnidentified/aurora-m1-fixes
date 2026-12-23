@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Module 09 [Shared — GNOME & Budgie]: Brave + profile, Flatpak apps, LocalSend firewall ports.
+# Module 09: Brave + profile, Flatpak apps, LocalSend firewall ports.
 # Needs sudo for dnf repo/package install, static hostname guard, and firewall-cmd.
 # BACKUP_DIR points at the extracted backup folder.
 set -euo pipefail

@@ -1,6 +1,6 @@
-# Shared System-Wide Fixes (GNOME & Budgie)
+# System-Wide Fixes
 
-System-wide fixes shared equally by both desktop sessions (GNOME default and Budgie fallback). Neither environment's module duplicates these.
+System-wide fixes for the machine (hostname and GRUB boot behavior).
 
 ## 1. Persistent Static Hostname (`aurora`)
 

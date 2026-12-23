@@ -56,4 +56,4 @@ fi
 sudo install -Dm644 "$mod_dir/gdm/00-aurora" /etc/dconf/db/gdm.d/00-aurora
 sudo dconf update
 
-echo "Module 02 done. Restart budgie-panel or log in again for icon changes."
+echo "Module 02 done. Log out and back in for icon changes."

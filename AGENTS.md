@@ -1,63 +1,54 @@
 # Agent Guidelines
 
-This repo rebuilds one exact machine: Aurora Fedora Remix 45, Budgie 10.10.4 on labwc, MacBook Pro 14 inch M1 Pro (`J314s`).
+This repo rebuilds one exact machine: Aurora Fedora Remix 45 (`aarch64`), GNOME Shell 51, MacBook Pro 14-inch M1 Pro (`J314s`).
 
 ## Start here
 
 1. Read `GUIDE-INSTALL.md` end to end before touching anything.
-2. Work module by module in number order. Each module README states its dependencies. Do not reorder modules whose READMEs declare an order dependency (notably 03 nocapsosd before 07).
-3. `BACKUP_DIR` points at the extracted backup zip folder. Its subfolders have the same names as `modules/`. Installers copy payloads from there. If a payload is missing, fall back to the upstream/repo path named in the module README and say so in your report.
-4. Ask the user only for: sudo password, a physical test (lid, keys, volume), or a decision between options. Everything else, solve and verify yourself and show evidence (command output, screenshots, journal lines).
+2. Work module by module in number order. Each module README states its dependencies.
+3. `BACKUP_DIR` points at the extracted backup folder. Its subfolders have the same names as `modules/`. Installers copy payloads from there. If a payload is missing, fall back to the upstream/repo path named in the module README and say so in your report.
+4. Ask the user only for: sudo password (via secret prompt), a physical test (lid, keys, volume, trackpad feel), or a decision between options. Everything else, solve and verify yourself and show evidence (command output, screenshots, journal lines).
 
 ## Module rules
 
 - One feature per module. A module must install, work, and verify on its own. No module may silently require another: state dependencies in its README header.
 - Every module has `README.md` (what, install, depends, turn off, check) and an idempotent `install.sh`. Re-running an installer must be safe.
-- Machine-specific user files (profiles, binaries, dumps) live in the backup zip, never in this repo. This repo holds scripts, sources, patches, and small text configs only.
-- If you change what the zip must contain, update `BACKUP-MANIFEST.md` in the same PR and rebuild the zip.
-- Never launch budgie-daemon by hand (setsid/nohup). It dies with the launcher's cgroup and takes swayidle and wallpaper with it. Module 07 owns it as a service.
+- Machine-specific user files (profiles, binaries, dumps) live in the backup folder, never in this repo. This repo holds scripts, sources, patches, and small text configs only.
+- If you change what the backup must contain, update `BACKUP-MANIFEST.md` in the same PR.
+- Keep commits free of em dashes, en dashes, and emoji (enforced by `scripts/check-style.py`).
 
-## Build & Verification Commands
+## Build and Verification Commands
 
 Run these checks locally before committing changes:
 
-- **Shell syntax & lint (all modules):**
-  ```sh
-  find modules scripts -name '*.sh' -exec bash -n {} +
-  find modules scripts -name '*.sh' -print0 | xargs -0 shellcheck
-  ```
-- **Python syntax:**
-  ```sh
-  find modules -name '*.py' -exec python3 -m py_compile {} +
-  python3 -m py_compile \
-    modules/01-core-session/labwc/aurora-swipe-binds \
-    modules/01-core-session/labwc/aurora-notch-margin \
-    modules/05-display-power/displaycolor/aurora-displays \
-    modules/05-display-power/displaycolor/aurora-color-daemon \
-    modules/05-display-power/displaycolor/aurora-color-reset
-  ```
-- **Compile C shims and helpers:**
-  ```sh
-  gcc -shared -fPIC -O2 -Wall -Wextra -Werror modules/03-keyboard/nocapsosd/nocapsosd.c -o /tmp/nocapsosd.so
-  gcc -O2 -Wall -Wextra -Werror $(pkg-config --cflags libdrm) modules/05-display-power/displaycolor/aurora-ctm-helper.c $(pkg-config --libs libdrm) -lm -o /tmp/aurora-ctm-helper
-  ```
-- **Patch sanity check:**
-  ```sh
-  git apply --stat modules/01-core-session/patches/*.patch modules/07-osd-daemon/patches/*.patch modules/01-core-session/labwc/pr3227-rebased-onto-0.20.3.patch
-  ```
-- **Config validation:**
-  ```sh
-  python3 -c "import tomllib, xml.etree.ElementTree as ET; tomllib.load(open('modules/01-core-session/files/display-config-shim.toml', 'rb')); ET.parse('modules/05-display-power/displaycolor/org.aurora.display.gschema.xml')"
-  ```
+```sh
+python3 scripts/check-style.py
+gcc -D_FORTIFY_SOURCE=3 -O2 -Wall -Wextra -Werror -pthread modules/04-touchpad/aurora-force-touchd.c -lm -o /tmp/aurora-force-touchd
+find modules scripts -name '*.sh' -exec bash -n {} +
+find modules scripts -name '*.sh' -print0 | xargs -0 shellcheck
+find modules scripts -name '*.py' -exec python3 -m py_compile {} +
+python3 -m py_compile modules/04-touchpad/aurora-trackpad modules/04-touchpad/aurora-trackpad-helper
+git apply --stat modules/04-touchpad/patches/*.patch
+```
 
-Hardware verification beats unit checks on this repo: after any module change that touches the live system, prove it on the machine (screenshot, journal line, or service state) and paste the evidence into the PR.
+Validate XML and JSON configs before pushing:
 
-## Git & Pull Request Workflow
+```sh
+python3 -c "import json, xml.etree.ElementTree as ET; ET.parse('modules/04-touchpad/org.aurora.trackpad.policy'); ET.parse('modules/11-gnome-parity/aurora-cmd-clipboard@aurorasilicon.org/schemas/org.gnome.shell.extensions.aurora-cmd-clipboard.gschema.xml'); ET.parse('modules/11-gnome-parity/aurora-app-menu@aurorasilicon.org/schemas/org.gnome.shell.extensions.aurora-app-menu.gschema.xml'); ET.parse('modules/02-appearance/icons/t3code.svg'); json.load(open('modules/11-gnome-parity/aurora-cmd-clipboard@aurorasilicon.org/metadata.json')); json.load(open('modules/11-gnome-parity/aurora-workspaces@aurorasilicon.org/metadata.json')); json.load(open('modules/11-gnome-parity/aurora-panel-tweaks@aurorasilicon.org/metadata.json')); json.load(open('modules/11-gnome-parity/aurora-app-menu@aurorasilicon.org/metadata.json'))"
+```
 
-- **One PR per task:** Never commit directly to `main`. Create one branch per feature or bug fix (e.g., `add-theme-palettes`, `fix-scroll-jitter`), never one branch per file.
-- **Plain Imperative style:** Start feature/fix commits and PR titles with a capitalized action verb (`Add`, `Fix`, `Update`, `Remove`, `Refactor`). Keep them under 50 characters with no trailing period, and never add `Co-Authored-By` or AI trailers.
-- **Branch sync merges:** Only use `Merge main into <branch>` (or `Merge #<pr> into <branch>`) when pulling upstream changes into an active branch. Never guess a PR number for a new PR title.
-- **Clean up before merging:** You can make messy checkpoint commits while iterating on the branch, but rewrite them before opening the PR:
-  1. Run `git reset $(git merge-base main HEAD)` to clear intermediate commits while keeping all edits in the working directory.
-  2. Stage and commit the files in 1 to 3 logical groups by component or layer (for example, state/logic in one commit and UI in another) so each modified file shows a tailored commit message.
-- **Standard merge commits:** Push the branch, open a PR whose title summarizes the whole task in Plain Imperative style, and merge it with `gh pr merge --merge --delete-branch` so GitHub automatically records the `Merge pull request #...` commit on `main`.
+Hardware verification beats unit checks on this repo: after any module change that touches the live system, prove it on the machine (screenshot, journal line, or service state) and note any part not manually tested.
+
+## Git and Pull Request Workflow
+
+Inherited from `Unnidentified/pathp`:
+
+- Branch from `main` using `type/short-description` where `type` is one of `feat`, `fix`, `docs`, `chore`, `ci`, `refactor`, `test`.
+- Keep one concern per branch and PR. Never commit directly to `main`.
+- Format commit messages and PR titles as `type: description` (lowercase, no scope, no trailing period, no `(#123)` suffix). Keep most titles in the 30 to 55 character range before ` (#N)` and never add `Co-Authored-By` or AI trailers.
+- Keep PR descriptions short and plain, a few lines. No section headers.
+- Do not use em dashes, en dashes, or emoji in commit messages, docs, comments, or UI strings (CI rejects them).
+- For visual changes, include before and after screenshots in the PR description.
+- State what Aurora/GNOME/kernel version you tested on, or note clearly what was not manually tested on hardware.
+- Keep version tags as plain dotted numbers without a `v` prefix, and keep release checksum files lowercase (`sha256sums.txt`).
+- Merge PRs with standard merge commits (`gh pr merge --merge --delete-branch`) after CI passes.

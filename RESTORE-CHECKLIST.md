@@ -1,8 +1,8 @@
 # Restore Checklist
 
-Run after install. Checks are grouped by Shared System, GNOME (default), and Budgie (fallback).
+Run after install.
 
-## Shared System (GNOME & Budgie)
+## System Layer
 
 1. `hostnamectl --static` returns `aurora` (and `hostname` matches `aurora` after Wi-Fi connects).
 2. `sudo grub2-editenv list` shows `menu_auto_hide=1` and `saved_entry` pointing to the default kernel, with the fallback kernel entry preserved (`sudo grubby --info=ALL`), and `systemctl --user is-enabled grub-boot-success.timer` prints `enabled`.
@@ -16,23 +16,16 @@ Run after install. Checks are grouped by Shared System, GNOME (default), and Bud
 10. LocalSend transfer works with another device.
 11. Internal speakers play sound (default sink `sgv2.voicing.j314` in `pactl info`).
 
-## GNOME Session (Default)
+## GNOME Session
 
-12. GDM logs into GNOME by default (`aurora-app-menu`, `aurora-workspaces`, `aurora-panel-tweaks`, `aurora-cmd-clipboard`, `dash-to-panel`, `appindicatorsupport`, and `caffeine` enabled; Budgie-only user services stay `inactive`).
+12. GDM logs into GNOME by default (`aurora-app-menu`, `aurora-workspaces`, `aurora-panel-tweaks`, `aurora-cmd-clipboard`, `dash-to-panel`, `appindicatorsupport`, and `caffeine` enabled).
 13. Bottom-left `3x3` button (and `Super+A`) opens the compact category/search/footer popup instead of the full-screen app grid.
 14. Bottom-left workspace rectangles are `56x36` sharp joined rectangles with thin vertical dividers, no top/bottom borders, no slide animation, and instant highlight updates.
 15. Bottom-right tray items (Caffeine, 12h clock, Wi-Fi, battery percentage) have even spacing and no power-profile leaf icon.
 16. T3 Code uses the beige Gruvbox-Mono `T3` icon in both the taskbar and app menu, and clicking its pinned icon focuses the running window.
-17. Tapping `Control` alone opens the switcher; `Super+C` / `Super+V` copies and pastes in GUI apps and Terminal.
+17. Tapping `Control` alone opens the switcher; `Super+C` / `Super+V` copies and pastes in GUI apps and Terminal with no noticeable delay.
 
-## Budgie Desktop Fallback (Optional)
+## Repo State
 
-18. Login screen gear menu still offers **Budgie Desktop** and it opens without errors.
-19. `wlr-randr` shows `3476x2256` at 120 Hz, scale 2.0, and maximized windows stop below the notch (`top="43"` in `rc.xml`).
-20. `systemctl --user is-active aurora-budgie-daemon aurora-repeat-watcher aurora-screenshot-binds aurora-color` prints `active` four times inside Budgie, and `systemctl is-active aurora-ctm` prints `active`.
-21. Taskbar icons are sharp, beige, and stay themed after an icon theme flip; Caps Lock and volume/brightness keys show no OSD popup.
-22. Close lid 15 seconds: machine suspends (`swayidle` + `gtklock`), wake shows lock prompt, unlock works.
-
-## Repo & Backup State
-
-23. `git status` in the repo is clean on `main`. Backup zip folders match module names in `modules/`.
+18. `git status` in the repo is clean on `main`.
+19. `python3 scripts/check-style.py` passes.

@@ -1,13 +1,11 @@
 #!/usr/bin/env bash
-# Module 05: brightness-zero off watcher, Aurora Displays & colour daemon,
-# tuned-ppd power profiles, and 80% battery charge cap.
+# Module 05: brightness-zero off watcher, tuned-ppd power profiles, and 80% battery charge cap.
 set -euo pipefail
 
 repo_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 mod_dir="$repo_dir/modules/05-display-power"
 
 bash "$mod_dir/brightnessoff/install.sh"
-bash "$mod_dir/displaycolor/install.sh"
 
 echo "==> Swapping power-profiles-daemon -> tuned-ppd"
 if rpm -q power-profiles-daemon >/dev/null 2>&1; then

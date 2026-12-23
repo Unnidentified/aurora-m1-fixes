@@ -3,19 +3,19 @@ changelog:
     labels:
       - ignore-for-release
   categories:
-    - title: Patches & Compositor
+    - title: Touchpad and Patches
       labels:
         - patch
-        - budgie
-        - labwc
-    - title: Desktop & Scripts
+        - touchpad
+    - title: GNOME and Scripts
       labels:
+        - gnome
         - config
         - scripts
     - title: Documentation
       labels:
         - documentation
-    - title: CI & Maintenance
+    - title: CI and Maintenance
       labels:
         - ci
         - maintenance

@@ -1,4 +1,4 @@
-# 10 Audio [Shared — GNOME & Budgie]
+# 10 Audio
 
 Speaker protection and the MacBook Pro speakers as default output.
 

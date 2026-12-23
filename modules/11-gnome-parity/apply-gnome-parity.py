@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Configure GNOME Shell for 1:1 visual and workflow parity with Budgie."""
+"""Configure GNOME Shell dark bottom-taskbar layout, extensions, and shortcuts."""
 
 import io
 import json
@@ -30,9 +30,6 @@ LOCAL_EXTENSIONS = [
     "aurora-app-menu@aurorasilicon.org",
 ]
 
-BUDGIE_HIDE_DESKTOPS = [
-    "org.buddiesofbudgie.DisplayConfig.desktop",
-]
 FAVORITE_APPS = [
     "brave-origin-nightly.desktop",
     "org.gnome.Nautilus.desktop",
@@ -41,26 +38,6 @@ FAVORITE_APPS = [
     "t3code.desktop",
     "org.gnome.Ptyxis.desktop",
 ]
-
-
-def hide_budgie_desktop_entries():
-    src_dir = "/usr/share/applications"
-    dst_dir = os.path.expanduser("~/.local/share/applications")
-    os.makedirs(dst_dir, exist_ok=True)
-    for name in BUDGIE_HIDE_DESKTOPS:
-        src = os.path.join(src_dir, name)
-        dst = os.path.join(dst_dir, name)
-        if not os.path.exists(src):
-            continue
-        with open(src, "r", encoding="utf-8") as handle:
-            lines = [
-                line for line in handle.read().splitlines()
-                if not line.startswith("OnlyShowIn=")
-            ]
-        lines.append("OnlyShowIn=Budgie;")
-        with open(dst, "w", encoding="utf-8") as handle:
-            handle.write("\n".join(lines) + "\n")
-        print(f"==> Hid {name} outside Budgie via {dst}")
 
 
 def gnome_major_version():
@@ -123,8 +100,6 @@ def main():
         if os.path.isdir(schemas):
             subprocess.run(["glib-compile-schemas", schemas], check=True)
         print(f"==> Installed {dst}")
-
-    hide_budgie_desktop_entries()
 
     dtp_schemas = os.path.join(ext_dir, "dash-to-panel@jderose9.github.com", "schemas")
 
@@ -237,13 +212,7 @@ def main():
         gset(p, "command", repr(cmd))
         gset(p, "binding", repr(key))
 
-    if "gnome" in os.environ.get("XDG_CURRENT_DESKTOP", "").lower():
-        subprocess.run(
-            ["systemctl", "--user", "stop", "aurora-color.service"],
-            check=False,
-        )
-
-    print("GNOME 1:1 Budgie parity configured. Budgie remains available at GDM login.")
+    print("GNOME desktop extensions and layout configured.")
 
 
 if __name__ == "__main__":

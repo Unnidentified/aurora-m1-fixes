@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Shared system-wide setup and verification (GNOME & Budgie):
+# System-wide setup and verification:
 #   1. Ensure persistent static hostname ("aurora") so NetworkManager reverse-DNS
 #      does not break Chromium/Brave SingletonLock across reboots.
 #   2. Verify GRUB menu_auto_hide, saved_entry, console terminal output, and

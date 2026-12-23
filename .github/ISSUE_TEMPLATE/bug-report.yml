@@ -1,0 +1,26 @@
+name: Bug report
+description: Something does not work as expected
+title: "bug: "
+labels: ["bug"]
+body:
+  - type: input
+    id: system
+    attributes:
+      label: Aurora version, kernel, and Mac model
+      description: Example: Aurora Fedora Remix 45, 7.3.0-58.fc45.aurora.aarch64, MacBook Pro 14 M1 Pro (J314s)
+    validations:
+      required: true
+  - type: input
+    id: module
+    attributes:
+      label: Module or component
+      description: Example: 04-touchpad, 11-gnome-parity, 05-display-power, shared
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happened
+      description: Expected behavior, actual result, relevant logs or command output
+    validations:
+      required: true

@@ -1,4 +1,4 @@
-# 04 Touchpad [Shared — GNOME & Budgie]
+# 04 Touchpad
 
 macOS feel trackpad through patched libinput (`maccurves` + M1 Pro ProductID 834 scroll curve) and full Force Touch / `Actuator_10` haptic replication (`aurora-force-touchd` + firmware waveform shaper): pointer curve, Product 834 scroll acceleration & momentum, click press/release strength & Gaussian softness, tone harmonics control, `MTForceFilter`, motion suppression, optional Deep Force Click & hold detents.
 
@@ -34,7 +34,7 @@ Launch **Trackpad Settings** (`aurora-trackpad`) for live control across three t
 
 ## Decision record
 
-Omarchy Trackpad Plus was evaluated and rejected for this machine: it needs Hyprland/Omarchy/Quickshell and applies curves through Hyprland, but `labwc` only exposes adaptive/flat plus speed. Custom curves on `labwc` exist only inside patched libinput, which is what `maccurves` does.
+Omarchy Trackpad Plus was evaluated and rejected for this machine: it needs Hyprland/Omarchy/Quickshell and applies curves through Hyprland. Custom curves on GNOME Wayland exist inside patched libinput, which is what `maccurves` does.
 
 ## Depends on
 

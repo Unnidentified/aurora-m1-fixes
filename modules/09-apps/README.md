@@ -1,4 +1,4 @@
-# 09 Apps [Shared — GNOME & Budgie]
+# 09 Apps
 
 Brave Nightly with working profile and DRM, LocalSend file sharing, Flatpak apps.
 
