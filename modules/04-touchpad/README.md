@@ -9,16 +9,19 @@ Run `bash modules/04-touchpad/install.sh` (asks for sudo for build dependencies 
 1. Install build dependencies (`git`, `meson`, `ninja-build`, `pkgconf-pkg-config`, `gcc`, `libinput-devel`, `libevdev-devel`, `systemd-devel`, `mtdev-devel`, `libwacom-devel`).
 2. Copy `maccurves` from `$BACKUP_DIR/04-touchpad/maccurves/` (or clone upstream if absent) and run `bash build.sh install`. Re-run after any system `libinput` update.
 3. Restore `/etc/libinput/macos-scroll-scale` (`0.082`) and `~/.config/environment.d/99-maccurves.conf` (`LIBINPUT_TOUCHPAD_PALM=stock`, `LIBINPUT_TOUCHPAD_SCROLL_SCALE=0.25`, which overrides the system file).
-4. Install `/etc/modprobe.d/apple-trackpad-haptics.conf` and `/etc/udev/rules.d/99-apple-trackpad-haptics.rules` (`haptic_click_level=light`, `haptic_press=Y`) and apply them live to `/sys/module/hid_magicmouse/parameters/`.
+4. Install `/etc/udev/rules.d/99-apple-trackpad-haptics.rules` (`click_strength=6,3` on `hid-apple-mtp-haptic`) and apply it live to `/sys/bus/hid/drivers/hid-apple-mtp-haptic/*/click_strength`.
 5. Apply `apply-gsettings.sh`, then log out and back in.
 
 ## Haptic Tuning
 
-`hid_magicmouse` exposes `/sys/module/hid_magicmouse/parameters/`:
+`hid-apple-mtp-haptic` exposes `/sys/bus/hid/drivers/hid-apple-mtp-haptic/*/click_strength` (`<press>,<release>`, `1`-`255`, or `0,0` for Apple firmware default `35,19`):
 
-- `haptic_click_level`: `light` (set here), `medium` (firmware default), or `firm`. Requires `haptic_press=Y` so the driver plays scaled click waveforms instead of fixed firmware clicks.
-- `haptic_strength` (`1`-`255`, `0` = level preset): override press/release vibration strength directly if `light` is still too strong (try `20`-`30`) or too weak.
-- `haptic_softness` (`1`-`255`, `0` = firmware default): override waveform softness.
+- Current setting: **`6,3`** (~17% of factory strength, very light but clearly noticeable click/release).
+- Increase or decrease dynamically without rebooting (both numbers must be `1`-`255`, or `0,0` to reset):
+  ```sh
+  echo 8,4 | sudo tee /sys/bus/hid/drivers/hid-apple-mtp-haptic/*/click_strength
+  ```
+- Re-run `bash build.sh install` in `~/Projects/maccurves` after any system `libinput` RPM update (the compositor loads the replacement on next login).
 
 ## Decision record
 
@@ -35,8 +38,7 @@ cd ~/Projects/maccurves && bash build.sh restore
 sudo dnf reinstall -y libinput
 sudo rm -f /etc/modprobe.d/apple-trackpad-haptics.conf /etc/udev/rules.d/99-apple-trackpad-haptics.rules
 sudo udevadm control --reload-rules
-printf '%s' N | sudo tee /sys/module/hid_magicmouse/parameters/haptic_press >/dev/null
-printf '%s' medium | sudo tee /sys/module/hid_magicmouse/parameters/haptic_click_level >/dev/null
+echo 0,0 | sudo tee /sys/bus/hid/drivers/hid-apple-mtp-haptic/*/click_strength >/dev/null
 rm -f ~/.config/environment.d/99-maccurves.conf
 ```
 
